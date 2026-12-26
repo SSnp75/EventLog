@@ -1,7 +1,17 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getConfig } from '@/lib/config'
 import { formatCategory, formatEventRange } from '@/lib/events/format'
 import { getGeneralListing, parseListingParams } from '@/lib/listing'
+
+const { APP_BASE_URL, EVENTLOG_LOCALITY_NAME: metadataLocality } = getConfig()
+
+// Canonical is the site root, so /?q=... and /?page=2 point search engines at the main listing.
+export const metadata: Metadata = {
+  title: { absolute: `EventLog: upcoming events in ${metadataLocality}` },
+  description: `Upcoming events in ${metadataLocality}, listed by the community and public event sources.`,
+  alternates: { canonical: APP_BASE_URL },
+}
 
 // Reading searchParams makes this route dynamic. The listing data itself is cached for 60 seconds.
 export default async function HomePage({

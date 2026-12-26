@@ -3,6 +3,7 @@ import { getSql } from '@/db/client'
 import { EVENTS_LIST_TAG } from '@/lib/cache-tags'
 
 export const LISTING_PAGE_SIZE = 20
+export const LISTING_REVALIDATE_SECONDS = 60
 export const MAX_QUERY_LENGTH = 100
 export const MAX_PAGE = 100
 
@@ -70,7 +71,7 @@ export async function loadGeneralListing({ q, page }: ListingQuery): Promise<Lis
 export const getGeneralListing = unstable_cache(
   (query: ListingQuery) => loadGeneralListing(query),
   ['general-listing'],
-  { tags: [EVENTS_LIST_TAG], revalidate: 60 },
+  { tags: [EVENTS_LIST_TAG], revalidate: LISTING_REVALIDATE_SECONDS },
 )
 
 // Clamps raw search parameters to safe values.

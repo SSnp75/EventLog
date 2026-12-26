@@ -85,3 +85,57 @@ curl -i -X POST http://localhost:3000/api/revalidate \
 ```
 
 The route returns 204 on success, 401 for a wrong token, and 404 when `REVALIDATE_SECRET` is empty.
+
+## SEO
+
+- `/sitemap.xml` lists published events that have not ended more than a day ago. Hidden and removed events are left out. The sitemap is regenerated at most once an hour.
+- `/robots.txt` allows every public page, disallows `/admin`, `/api`, `/for-you`, `/settings`, `/events/new`, `/login`, and `/signup`, and points to the sitemap.
+- Each event page has one schema.org `Event` JSON-LD block (start and end dates, venue, address, status), a canonical URL, and Open Graph tags. A `<` in the JSON is escaped, so event titles cannot close the script tag.
+- Event pages stay up after the event ends, so search engines keep their dates. Such events leave the sitemap one day after they end.
+
+## Deployment
+
+```powershell
+copy .env.example .env
+# Edit .env: set APP_BASE_URL to the public URL and the locality values.
+npm ci
+npm run db:migrate
+npm run build
+npm run start
+```
+
+- `npm run start` serves on port 3000. Put a CDN in front of it. The CDN must honor `s-maxage`, because that header is what lets it keep event pages across visitors.
+- `npm run build` prerenders `/sitemap.xml`, so it reads the `events` table. The build needs `DATABASE_URL` to point at a migrated database. A build without a database fails.
+- Run `npm run db:migrate` before each start after an upgrade. It applies only new migrations.
+- Required at runtime: `DATABASE_URL`, `APP_BASE_URL`, `EVENTLOG_LOCALITY_NAME`, `EVENTLOG_LOCALITY_TIMEZONE`, `EVENTLOG_LOCALITY_LAT`, `EVENTLOG_LOCALITY_LNG`, `EVENTLOG_RADIUS_KM`. `APP_BASE_URL` goes into canonical URLs, the sitemap, and the agent's cache purge.
+
+## Caching
+
+| Route | Origin cache (Next) | Cache-Control sent | How it refreshes |
+| --- | --- | --- | --- |
+| `/` (listing, with or without `q` and `page`) | Renders per request, because it reads the query string. The listing query result is cached for 60 seconds. | `private, no-cache, no-store, max-age=0, must-revalidate` | Query cache expires after 60 seconds, or on an `events:list` purge |
+| `/events/[slug]` | Incremental static regeneration, 300 seconds. Each slug renders on its first request. | `s-maxage=300, stale-while-revalidate=31535700` | 300 seconds, or an `events:list` purge |
+| `/sitemap.xml` | Incremental static regeneration, 3600 seconds | `public, max-age=0, must-revalidate` (no `s-maxage`, so a CDN asks the origin on each request) | 3600 seconds |
+| `/robots.txt` | Prerendered at build | `public, max-age=0, must-revalidate` | Rebuild |
+| `/for-you`, `/settings/interests`, `/events/new`, `/admin/*`, `/login`, `/signup`, `/api/me` | Never cached | `private, no-cache, no-store, max-age=0, must-revalidate` | Not applicable |
+
+- Creating an event, reacting, reporting, hiding, or restoring calls `updateTag('events:list')` in the web app. Listing and event pages then show the change on the next request.
+- An `events:list` purge refreshes every listing and event page, not just the one that changed. Each reaction therefore causes origin re-renders of the cached pages.
+- `npm run event:remove` does not purge the cache. The removed event can show for up to 300 seconds. Send the purge request from "Moderation and admin" to remove it at once.
+- The agent purges `events:list` after each run when `APP_BASE_URL` and `REVALIDATE_SECRET` are both set.
+
+## Scaling
+
+- The design estimate is 1,000,000 visitors and about 10 million page views a month, which is about 40 requests a second at peak. Most of those are event pages, which a CDN can serve from its cache. This estimate was not load tested.
+- One origin with a CDN in front is enough for that estimate. Each Node process keeps its own cache. `revalidateTag` and `updateTag` clear only the process that receives the call, so running several origins needs a shared cache handler. That is not built yet.
+- If reactions become frequent, move the counts out of the cached event page, so a reaction does not purge every page.
+
+## Operator checklist
+
+- [ ] Set `APP_BASE_URL` to the public address, with `https://` in production.
+- [ ] Set `ADMIN_EMAILS` to the admin email addresses, then sign up or log in with those addresses.
+- [ ] Set `REVALIDATE_SECRET` to a long random value. The agent and the purge request need it.
+- [ ] Schedule `npm run agent:run` (see "Event agent").
+- [ ] Set `SUMMARY_MODEL` when `ANTHROPIC_API_KEY` is set.
+- [ ] Confirm the terms for Ticketmaster and for each `ICS_SOURCE_URLS` feed before production use.
+- [ ] Check the locality values (`EVENTLOG_LOCALITY_*`, `EVENTLOG_RADIUS_KM`).
