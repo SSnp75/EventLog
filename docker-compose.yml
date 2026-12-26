@@ -4,10 +4,11 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: eventlog
-      POSTGRES_PASSWORD: eventlog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: eventlog
     ports:
-      - "${EVENTLOG_DB_PORT:-5432}:5432"
+      # Loopback only: the database is not reachable from other hosts.
+      - "127.0.0.1:${EVENTLOG_DB_PORT:-5432}:5432"
     volumes:
       - eventlog-db:/var/lib/postgresql/data
     healthcheck:
