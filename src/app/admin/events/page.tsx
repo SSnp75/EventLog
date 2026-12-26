@@ -23,7 +23,7 @@ export default async function AdminEventsPage() {
   return (
     <main>
       <h1>Moderation</h1>
-      <p>Most reported first. Hidden and removed events are not shown publicly. This page can restore hidden events only.</p>
+      <p>Most reported first. Hidden and removed events are not shown publicly. Hide published events, restore hidden events, or remove any event.</p>
       <table>
         <thead>
           <tr>
