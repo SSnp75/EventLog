@@ -16,6 +16,14 @@ export class EmailTakenError extends Error {
   }
 }
 
+// Admin rights follow ADMIN_EMAILS without proof of ownership, so self-service signup must not
+// create those addresses. The operator creates them with `npm run admin:create`.
+export function assertSignupAllowed(email: string, adminEmails: readonly string[]): void {
+  if (adminEmails.includes(email.toLowerCase())) {
+    throw new EmailTakenError()
+  }
+}
+
 // Used when no account matches, so a login attempt costs the same scrypt time either way.
 let dummyHash: Promise<string> | undefined
 

@@ -73,7 +73,7 @@ Set `APP_BASE_URL` and `REVALIDATE_SECRET` so the agent can purge the listing ca
 ## Moderation and admin
 
 - Any signed-in user can report an event. An event with `REPORT_AUTO_HIDE_THRESHOLD` distinct reporters (default 3) is hidden automatically. One user's repeat reports count once.
-- Admins: add your email to `ADMIN_EMAILS` (comma-separated, case-insensitive), sign up or log in with that email, and open `/admin/events`. From there you can hide a published event, restore a hidden one, or remove any event. The page lists the most reported events first.
+- Admins: add your email to `ADMIN_EMAILS` (comma-separated, case-insensitive). Self-service signup refuses these addresses, so create the account with `EVENTLOG_ADMIN_PASSWORD=<password> npm run admin:create -- <email> <display name>`, then log in and open `/admin/events`. Before you add an address, check that no existing account uses it, because an existing account with a listed address gets admin rights. From there you can hide a published event, restore a hidden one, or remove any event. The page lists the most reported events first.
 - Remove one event from the command line: `npm run event:remove -- <slug>`. The command does not purge the cache. Hidden and removed events may still show for up to 300 seconds, or until the next cache purge.
 - Purge the listing cache by hand (set `REVALIDATE_SECRET` first):
 
@@ -133,7 +133,7 @@ npm run start
 ## Operator checklist
 
 - [ ] Set `APP_BASE_URL` to the public address, with `https://` in production.
-- [ ] Set `ADMIN_EMAILS` to the admin email addresses, then sign up or log in with those addresses.
+- [ ] Set `ADMIN_EMAILS` to the admin email addresses, then create each admin account with `npm run admin:create` (see "Moderation and admin").
 - [ ] Set `REVALIDATE_SECRET` to a long random value. The agent and the purge request need it.
 - [ ] Schedule `npm run agent:run` (see "Event agent").
 - [ ] Set `SUMMARY_MODEL` when `ANTHROPIC_API_KEY` is set.

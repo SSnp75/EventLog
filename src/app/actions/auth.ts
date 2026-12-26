@@ -1,10 +1,17 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { authenticate, EmailTakenError, openSession, registerUser } from '@/lib/auth/accounts'
+import {
+  assertSignupAllowed,
+  authenticate,
+  EmailTakenError,
+  openSession,
+  registerUser,
+} from '@/lib/auth/accounts'
 import { endCurrentSession, setSessionCookie } from '@/lib/auth/current-user'
 import { safeNextPath } from '@/lib/auth/safe-next'
 import { loginSchema, signupSchema } from '@/lib/auth/validation'
+import { getConfig } from '@/lib/config'
 
 export type AuthState = {
   error: string | null
@@ -26,6 +33,7 @@ export async function signupAction(_prev: AuthState, formData: FormData): Promis
   }
   let userId: string
   try {
+    assertSignupAllowed(parsed.data.email, getConfig().ADMIN_EMAILS)
     const user = await registerUser(parsed.data)
     userId = user.id
   } catch (error) {

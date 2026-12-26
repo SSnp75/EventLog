@@ -13,7 +13,8 @@
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "agent:run": "tsx --env-file-if-exists=.env scripts/run-agent.ts",
-    "event:remove": "tsx --env-file-if-exists=.env scripts/remove-event.ts"
+    "event:remove": "tsx --env-file-if-exists=.env scripts/remove-event.ts",
+    "admin:create": "tsx --env-file-if-exists=.env scripts/create-admin.ts"
   },
   "dependencies": {
     "next": "^16.5.3",
