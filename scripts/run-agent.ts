@@ -1,11 +1,11 @@
 import { runAgentCycle } from '@/agent/run'
 import { summarizeWithAnthropic } from '@/agent/summarize'
 import { getSql } from '@/db/client'
-import { getConfig } from '@/lib/config'
+import { getAgentConfig } from '@/lib/config'
 // Runs one ingest cycle and exits. Exit code 1 means the cycle threw. A partial run exits 0 and is
 // recorded in agent_runs.
 async function main(): Promise<void> {
-  const config = getConfig()
+  const config = getAgentConfig()
   const llm = config.ANTHROPIC_API_KEY
     ? (event: Parameters<typeof summarizeWithAnthropic>[0]['event']) =>
         summarizeWithAnthropic({

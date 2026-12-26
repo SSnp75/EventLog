@@ -66,15 +66,19 @@ const envSchema = z
     ANTHROPIC_API_KEY: z.string().default(''),
     SUMMARY_MODEL: z.string().default(''),
   })
-  .superRefine((value, ctx) => {
-    if (value.ANTHROPIC_API_KEY && !value.SUMMARY_MODEL) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['SUMMARY_MODEL'],
-        message: 'is required when ANTHROPIC_API_KEY is set',
-      })
-    }
-  })
+
+// Agent commands need a summary model whenever a summary key is set. The web app never
+// calls the LLM, so this check stays out of envSchema. Otherwise `next build` fails
+// whenever the machine has ANTHROPIC_API_KEY but no SUMMARY_MODEL.
+const agentSchema = envSchema.superRefine((value, ctx) => {
+  if (value.ANTHROPIC_API_KEY && !value.SUMMARY_MODEL) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SUMMARY_MODEL'],
+      message: 'is required when ANTHROPIC_API_KEY is set',
+    })
+  }
+})
 
 export type Config = z.infer<typeof envSchema>
 export type DatabaseConfig = z.infer<typeof databaseSchema>
@@ -82,6 +86,11 @@ export type DatabaseConfig = z.infer<typeof databaseSchema>
 // Validates an env-like object. Throws one error that names every invalid or missing key.
 export function parseConfig(source: Record<string, string | undefined>): Config {
   return parseWith(envSchema, source)
+}
+
+// Same as parseConfig, plus the agent-only rules. Used by agent commands.
+export function parseAgentConfig(source: Record<string, string | undefined>): Config {
+  return parseWith(agentSchema, source)
 }
 
 export function parseDatabaseConfig(source: Record<string, string | undefined>): DatabaseConfig {
@@ -116,6 +125,14 @@ export function getConfig(): Config {
     cached = parseConfig(process.env)
   }
   return cached
+}
+
+let cachedAgent: Config | undefined
+export function getAgentConfig(): Config {
+  if (!cachedAgent) {
+    cachedAgent = parseAgentConfig(process.env)
+  }
+  return cachedAgent
 }
 
 let cachedDatabase: DatabaseConfig | undefined

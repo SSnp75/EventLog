@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseConfig, parseDatabaseConfig } from '@/lib/config'
+import { parseAgentConfig, parseConfig, parseDatabaseConfig } from '@/lib/config'
 
 const validEnv: Record<string, string | undefined> = {
   DATABASE_URL: 'postgres://eventlog:eventlog@localhost:5432/eventlog',
@@ -67,8 +67,14 @@ describe('parseConfig', () => {
     expect(config.ICS_SOURCE_URLS).toEqual(['https://example.com/a.ics', 'https://example.com/b.ics'])
   })
 
-  it('requires SUMMARY_MODEL when ANTHROPIC_API_KEY is set', () => {
-    expect(() => parseConfig({ ...validEnv, ANTHROPIC_API_KEY: 'sk-test' })).toThrow(/SUMMARY_MODEL/)
+  it('accepts ANTHROPIC_API_KEY without SUMMARY_MODEL, so the web build does not need agent config', () => {
+    expect(parseConfig({ ...validEnv, ANTHROPIC_API_KEY: 'sk-test' }).ANTHROPIC_API_KEY).toBe('sk-test')
+  })
+  it('requires SUMMARY_MODEL for agent commands when ANTHROPIC_API_KEY is set', () => {
+    expect(() => parseAgentConfig({ ...validEnv, ANTHROPIC_API_KEY: 'sk-test' })).toThrow(
+      /SUMMARY_MODEL: is required when ANTHROPIC_API_KEY is set/,
+    )
+    expect(parseAgentConfig({ ...validEnv, ANTHROPIC_API_KEY: 'sk-test', SUMMARY_MODEL: 'm' }).SUMMARY_MODEL).toBe('m')
   })
 
   it('parses only DATABASE_URL for DB-only commands, even with an agent key and no SUMMARY_MODEL', () => {
