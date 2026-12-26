@@ -44,7 +44,8 @@ export function AuthNav() {
 
   return (
     <nav aria-label="Account">
-      <Link href="/events/new">Log event</Link> <Link href="/settings/interests">Interests</Link>{' '}
+      <Link href="/for-you">For you</Link> <Link href="/events/new">Log event</Link>{' '}
+      <Link href="/settings/interests">Interests</Link>{' '}
       <button
         type="button"
         disabled={pending}

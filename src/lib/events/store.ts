@@ -13,6 +13,8 @@ export type PublishedEvent = {
   address: string | null
   city: string
   sourceUrl: string | null
+  goingCount: number
+  interestedCount: number
 }
 
 // Only published events are visible. Hidden and removed events look like missing ones.
@@ -30,10 +32,12 @@ export async function findPublishedEventBySlug(slug: string): Promise<PublishedE
       address: string | null
       city: string
       source_url: string | null
+      going_count: number
+      interested_count: number
     }[]
   >`
     SELECT id, slug, title, description, category, starts_at, ends_at, venue_name,
-      address, city, source_url
+      address, city, source_url, going_count, interested_count
     FROM events
     WHERE slug = ${slug} AND status = 'published'
   `
@@ -52,6 +56,8 @@ export async function findPublishedEventBySlug(slug: string): Promise<PublishedE
     address: row.address,
     city: row.city,
     sourceUrl: row.source_url,
+    goingCount: row.going_count,
+    interestedCount: row.interested_count,
   }
 }
 

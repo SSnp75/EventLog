@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { getConfig } from '@/lib/config'
 import { formatCategory, formatEventRange } from '@/lib/events/format'
 import { getPublishedEventBySlug } from '@/lib/events/public'
+import { ReactionBar } from '@/components/ReactionBar'
 
 export const revalidate = 300
 
@@ -40,6 +41,11 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
           </p>
         )}
       </article>
+      <ReactionBar
+        eventId={event.id}
+        eventPath={`/events/${event.slug}`}
+        initialCounts={{ goingCount: event.goingCount, interestedCount: event.interestedCount }}
+      />
     </main>
   )
 }
