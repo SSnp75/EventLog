@@ -34,9 +34,13 @@ const isValidTimeZone = (zone: string): boolean => {
   }
 }
 
+const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ })
+// DB-only commands (migrations, integration tests) need only DATABASE_URL, so agent keys
+// that are set without their companions cannot block them.
+const databaseSchema = z.object({ DATABASE_URL: databaseUrl })
 const envSchema = z
   .object({
-    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    DATABASE_URL: databaseUrl,
     APP_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .transform((value) => value.replace(/\/+$/, '')),
@@ -73,15 +77,24 @@ const envSchema = z
   })
 
 export type Config = z.infer<typeof envSchema>
+export type DatabaseConfig = z.infer<typeof databaseSchema>
 
 // Validates an env-like object. Throws one error that names every invalid or missing key.
 export function parseConfig(source: Record<string, string | undefined>): Config {
+  return parseWith(envSchema, source)
+}
+
+export function parseDatabaseConfig(source: Record<string, string | undefined>): DatabaseConfig {
+  return parseWith(databaseSchema, source)
+}
+
+function parseWith<T>(schema: z.ZodType<T>, source: Record<string, string | undefined>): T {
   const input: Record<string, string | undefined> = {}
   for (const [key, value] of Object.entries(source)) {
     input[key] = value === '' ? undefined : value
   }
 
-  const result = envSchema.safeParse(input)
+  const result = schema.safeParse(input)
   if (result.success) {
     return result.data
   }
@@ -103,4 +116,13 @@ export function getConfig(): Config {
     cached = parseConfig(process.env)
   }
   return cached
+}
+
+let cachedDatabase: DatabaseConfig | undefined
+
+export function getDatabaseConfig(): DatabaseConfig {
+  if (!cachedDatabase) {
+    cachedDatabase = parseDatabaseConfig(process.env)
+  }
+  return cachedDatabase
 }

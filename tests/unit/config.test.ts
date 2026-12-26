@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseConfig } from '@/lib/config'
+import { parseConfig, parseDatabaseConfig } from '@/lib/config'
 
 const validEnv: Record<string, string | undefined> = {
   DATABASE_URL: 'postgres://eventlog:eventlog@localhost:5432/eventlog',
@@ -69,6 +69,12 @@ describe('parseConfig', () => {
 
   it('requires SUMMARY_MODEL when ANTHROPIC_API_KEY is set', () => {
     expect(() => parseConfig({ ...validEnv, ANTHROPIC_API_KEY: 'sk-test' })).toThrow(/SUMMARY_MODEL/)
+  })
+
+  it('parses only DATABASE_URL for DB-only commands, even with an agent key and no SUMMARY_MODEL', () => {
+    expect(parseDatabaseConfig({ DATABASE_URL: validEnv.DATABASE_URL, ANTHROPIC_API_KEY: 'sk-test' })).toEqual({
+      DATABASE_URL: validEnv.DATABASE_URL,
+    })
   })
 
   it('rejects an unknown time zone', () => {
