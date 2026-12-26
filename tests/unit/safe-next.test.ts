@@ -14,5 +14,7 @@ describe('safeNextPath', () => {
     expect(safeNextPath(undefined)).toBe('/')
     expect(safeNextPath(['/a'])).toBe('/')
     expect(safeNextPath('/a\r\nSet-Cookie: x')).toBe('/')
+    expect(safeNextPath('/\t/evil.example')).toBe('/')
+    expect(safeNextPath('/\n/evil.example')).toBe('/')
   })
 })
