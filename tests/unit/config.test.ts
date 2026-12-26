@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { parseConfig } from '@/lib/config'
+
+const validEnv: Record<string, string | undefined> = {
+  DATABASE_URL: 'postgres://eventlog:eventlog@localhost:5432/eventlog',
+  APP_BASE_URL: 'http://localhost:3000/',
+  EVENTLOG_LOCALITY_NAME: 'San Francisco, CA',
+  EVENTLOG_LOCALITY_TIMEZONE: 'America/Los_Angeles',
+  EVENTLOG_LOCALITY_LAT: '37.7749',
+  EVENTLOG_LOCALITY_LNG: '-122.4194',
+  EVENTLOG_RADIUS_KM: '40',
+}
+
+describe('parseConfig', () => {
+  it('parses a valid env and applies defaults', () => {
+    const config = parseConfig(validEnv)
+
+    expect(config.DATABASE_URL).toBe(validEnv.DATABASE_URL)
+    expect(config.APP_BASE_URL).toBe('http://localhost:3000')
+    expect(config.EVENTLOG_LOCALITY_LAT).toBe(37.7749)
+    expect(config.EVENTLOG_LOCALITY_LNG).toBe(-122.4194)
+    expect(config.EVENTLOG_RADIUS_KM).toBe(40)
+    expect(config.ADMIN_EMAILS).toEqual([])
+    expect(config.REPORT_AUTO_HIDE_THRESHOLD).toBe(3)
+    expect(config.AGENT_LOOKAHEAD_DAYS).toBe(60)
+    expect(config.AGENT_MAX_SUMMARIES_PER_RUN).toBe(50)
+    expect(config.REVALIDATE_SECRET).toBe('')
+    expect(config.ICS_SOURCE_URLS).toEqual([])
+    expect(config.ANTHROPIC_API_KEY).toBe('')
+  })
+
+  it('throws an error naming DATABASE_URL when it is missing', () => {
+    expect(() => parseConfig({ ...validEnv, DATABASE_URL: undefined })).toThrow(
+      /DATABASE_URL: is required/,
+    )
+  })
+
+  it('lists every invalid or missing variable in one error', () => {
+    let message = ''
+    try {
+      parseConfig({ EVENTLOG_LOCALITY_LAT: '999', REPORT_AUTO_HIDE_THRESHOLD: '0' })
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+
+    expect(message).toContain('DATABASE_URL')
+    expect(message).toContain('APP_BASE_URL')
+    expect(message).toContain('EVENTLOG_LOCALITY_LAT')
+    expect(message).toContain('REPORT_AUTO_HIDE_THRESHOLD')
+  })
+
+  it('treats empty strings as unset', () => {
+    const config = parseConfig({ ...validEnv, ADMIN_EMAILS: '', REPORT_AUTO_HIDE_THRESHOLD: '' })
+
+    expect(config.REPORT_AUTO_HIDE_THRESHOLD).toBe(3)
+    expect(config.ADMIN_EMAILS).toEqual([])
+  })
+
+  it('lowercases ADMIN_EMAILS and splits ICS_SOURCE_URLS', () => {
+    const config = parseConfig({
+      ...validEnv,
+      ADMIN_EMAILS: 'Owner@Example.com, second@example.com',
+      ICS_SOURCE_URLS: 'https://example.com/a.ics, https://example.com/b.ics',
+    })
+
+    expect(config.ADMIN_EMAILS).toEqual(['owner@example.com', 'second@example.com'])
+    expect(config.ICS_SOURCE_URLS).toEqual(['https://example.com/a.ics', 'https://example.com/b.ics'])
+  })
+
+  it('requires SUMMARY_MODEL when ANTHROPIC_API_KEY is set', () => {
+    expect(() => parseConfig({ ...validEnv, ANTHROPIC_API_KEY: 'sk-test' })).toThrow(/SUMMARY_MODEL/)
+  })
+
+  it('rejects an unknown time zone', () => {
+    expect(() =>
+      parseConfig({ ...validEnv, EVENTLOG_LOCALITY_TIMEZONE: 'Mars/Olympus' }),
+    ).toThrow(/EVENTLOG_LOCALITY_TIMEZONE: must be a valid IANA time zone/)
+  })
+})

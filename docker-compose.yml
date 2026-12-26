@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eventlog
+      POSTGRES_PASSWORD: eventlog
+      POSTGRES_DB: eventlog
+    ports:
+      - "${EVENTLOG_DB_PORT:-5432}:5432"
+    volumes:
+      - eventlog-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eventlog -d eventlog"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  eventlog-db:
