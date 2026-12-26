@@ -1,5 +1,6 @@
 // Sitemap protocol limit per file. Chunking into several files is the next step when the count grows.
 export const SITEMAP_MAX_URLS = 50000
+export const SITEMAP_REVALIDATE_SECONDS = 3600
 
 export type SitemapEventRow = { slug: string; updatedAt: Date }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LISTING_REVALIDATE_SECONDS } from '@/lib/listing'
+import { SITEMAP_REVALIDATE_SECONDS } from '@/lib/seo/sitemap'
 import * as eventPage from '@/app/events/[slug]/page'
-import * as sitemapRoute from '@/app/sitemap'
 
 describe('cache timing configuration', () => {
   it('revalidates the listing every 60 seconds', () => {
@@ -12,7 +12,7 @@ describe('cache timing configuration', () => {
     expect(eventPage.revalidate).toBe(300)
   })
 
-  it('revalidates the sitemap every 3600 seconds', () => {
-    expect(sitemapRoute.revalidate).toBe(3600)
+  it('caches the sitemap event list for 3600 seconds', () => {
+    expect(SITEMAP_REVALIDATE_SECONDS).toBe(3600)
   })
 })

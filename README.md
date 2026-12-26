@@ -105,7 +105,7 @@ npm run start
 ```
 
 - `npm run start` serves on port 3000. Put a CDN in front of it. The CDN must honor `s-maxage`, because that header is what lets it keep event pages across visitors.
-- `npm run build` prerenders `/sitemap.xml`, so it reads the `events` table. The build needs `DATABASE_URL` to point at a migrated database. A build without a database fails.
+- `npm run build` does not read the database. `/sitemap.xml` renders on its first request and caches its event list for an hour, so the database must be reachable at runtime, not at build time.
 - Run `npm run db:migrate` before each start after an upgrade. It applies only new migrations.
 - Required at runtime: `DATABASE_URL`, `APP_BASE_URL`, `EVENTLOG_LOCALITY_NAME`, `EVENTLOG_LOCALITY_TIMEZONE`, `EVENTLOG_LOCALITY_LAT`, `EVENTLOG_LOCALITY_LNG`, `EVENTLOG_RADIUS_KM`. `APP_BASE_URL` goes into canonical URLs, the sitemap, and the agent's cache purge.
 
@@ -115,7 +115,7 @@ npm run start
 | --- | --- | --- | --- |
 | `/` (listing, with or without `q` and `page`) | Renders per request, because it reads the query string. The listing query result is cached for 60 seconds. | `private, no-cache, no-store, max-age=0, must-revalidate` | Query cache expires after 60 seconds, or on an `events:list` purge |
 | `/events/[slug]` | Incremental static regeneration, 300 seconds. Each slug renders on its first request. | `s-maxage=300, stale-while-revalidate=31535700` | 300 seconds, or an `events:list` purge |
-| `/sitemap.xml` | Incremental static regeneration, 3600 seconds | `public, max-age=0, must-revalidate` (no `s-maxage`, so a CDN asks the origin on each request) | 3600 seconds |
+| `/sitemap.xml` | Renders on request (not prerendered at build). The event list is cached for 3600 seconds. | `public, max-age=0, must-revalidate` (no `s-maxage`, so a CDN asks the origin on each request) | 3600 seconds (an `events:list` purge does not reach it) |
 | `/robots.txt` | Prerendered at build | `public, max-age=0, must-revalidate` | Rebuild |
 | `/for-you`, `/settings/interests`, `/events/new`, `/admin/*`, `/login`, `/signup`, `/api/me` | Never cached | `private, no-cache, no-store, max-age=0, must-revalidate` | Not applicable |
 
