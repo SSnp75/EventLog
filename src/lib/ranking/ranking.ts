@@ -25,8 +25,30 @@ export type UserSignals = {
   reactions: readonly ReactionSignal[]
 }
 
-export function popularity(event: Pick<RankableEvent, 'goingCount' | 'interestedCount'>): number {
-  return REACTION_WEIGHTS.going * event.goingCount + REACTION_WEIGHTS.interested * event.interestedCount
+// Weight of a source's own 0..1 score (for example a provider's popularity rating) in popularity.
+export const SOURCE_SCORE_WEIGHT = 5
+
+export function popularity(
+  event: Pick<RankableEvent, 'goingCount' | 'interestedCount'> & { sourceScore?: number | null },
+): number {
+  return (
+    REACTION_WEIGHTS.going * event.goingCount +
+    REACTION_WEIGHTS.interested * event.interestedCount +
+    SOURCE_SCORE_WEIGHT * (event.sourceScore ?? 0)
+  )
+}
+
+// Score for one user: interest boost, the category affinity, and the log of popularity.
+export function personalScore<T extends RankableEvent>(
+  event: T,
+  interests: ReadonlySet<string>,
+  affinity: ReadonlyMap<string, number>,
+): number {
+  return (
+    (interests.has(event.category) ? INTEREST_BOOST : 0) +
+    (affinity.get(event.category) ?? 0) +
+    Math.log1p(popularity(event))
+  )
 }
 
 // Sum of the reaction weights per category, clamped to [-AFFINITY_LIMIT, AFFINITY_LIMIT].
@@ -55,13 +77,9 @@ export function rankForUser<T extends RankableEvent>(events: readonly T[], signa
   )
   const interests = new Set(signals.interests)
   const affinity = categoryAffinity(signals)
-  const personalScore = (event: T) =>
-    (interests.has(event.category) ? INTEREST_BOOST : 0) +
-    (affinity.get(event.category) ?? 0) +
-    Math.log1p(popularity(event))
   return events
     .filter((event) => isUpcoming(event, now) && !notForMe.has(event.id))
-    .sort(byScoreThenStart(personalScore))
+    .sort(byScoreThenStart((event: T) => personalScore(event, interests, affinity)))
 }
 
 function isUpcoming(event: RankableEvent, now: Date): boolean {

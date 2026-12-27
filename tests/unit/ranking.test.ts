@@ -30,6 +30,23 @@ describe('popularity', () => {
   })
 })
 
+describe('popularity with a source score', () => {
+  it('adds five points per unit of sourceScore', () => {
+    expect(popularity({ goingCount: 0, interestedCount: 0, sourceScore: 1 })).toBe(5)
+    expect(popularity({ goingCount: 0, interestedCount: 0, sourceScore: 0.5 })).toBe(2.5)
+  })
+
+  it('adds nothing for a null sourceScore', () => {
+    expect(popularity({ goingCount: 3, interestedCount: 4, sourceScore: null })).toBe(10)
+  })
+
+  it('ranks a higher source score above a lower one with no reactions', () => {
+    const high = { ...event('high'), sourceScore: 0.9 }
+    const low = { ...event('low'), sourceScore: 0.1 }
+    expect(rankGeneral([low, high], now).map((e) => e.id)).toEqual(['high', 'low'])
+  })
+})
+
 describe('rankGeneral', () => {
   it('orders by popularity, most popular first', () => {
     const ids = rankGeneral(
