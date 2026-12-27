@@ -120,8 +120,9 @@ npm run start
 | `/robots.txt` | Prerendered at build | `public, max-age=0, must-revalidate` | Rebuild |
 | `/for-you`, `/settings/interests`, `/events/new`, `/admin/*`, `/login`, `/signup`, `/api/me` | Never cached | `private, no-cache, no-store, max-age=0, must-revalidate` | Not applicable |
 
-- Creating an event, reacting, reporting, hiding, or restoring calls `updateTag('events:list')` in the web app. Listing and event pages then show the change on the next request.
-- An `events:list` purge refreshes every listing and event page, not just the one that changed. Each reaction therefore causes origin re-renders of the cached pages.
+- Creating an event, reporting, hiding, or restoring calls `updateTag('events:list')` in the web app. Listing and event pages then show the change on the next request.
+- Reacting does not purge the cache. The acting user sees their new counts at once, from the action's response. Other visitors see new counts on the listing within 60 seconds at the origin (plus the CDN window, see Deployment), and on an event page within 300 seconds.
+- An `events:list` purge refreshes every listing and event page, not just the one that changed. Create, report, hide, and restore still cause that origin re-render.
 - `npm run event:remove` does not purge the cache. The removed event can show for up to 300 seconds. Send the purge request from "Moderation and admin" to remove it at once.
 - The agent purges `events:list` after each run when `APP_BASE_URL` and `REVALIDATE_SECRET` are both set.
 
@@ -129,7 +130,7 @@ npm run start
 
 - The design estimate is 1,000,000 visitors and about 10 million page views a month, which is about 40 requests a second at peak. Most of those are event pages, which a CDN can serve from its cache. This estimate was not load tested.
 - One origin with a CDN in front is enough for that estimate. Each Node process keeps its own cache. `revalidateTag` and `updateTag` clear only the process that receives the call, so running several origins needs a shared cache handler. That is not built yet.
-- If reactions become frequent, move the counts out of the cached event page, so a reaction does not purge every page.
+- Reaction counts on other visitors' pages lag by the cache windows, and the app does not purge them per reaction. A targeted per-event purge needs a per-event cache tag on the listing and event page, or the counts moved out of the cached pages. Neither is built yet.
 
 ## Operator checklist
 

@@ -1,10 +1,8 @@
 'use server'
 
-import { updateTag } from 'next/cache'
 import { z } from 'zod'
 import { AuthRequiredError } from '@/lib/auth/guards'
 import { getCurrentUser } from '@/lib/auth/current-user'
-import { EVENTS_LIST_TAG } from '@/lib/cache-tags'
 import { EventNotFoundError, setReaction, type ReactionCounts } from '@/lib/reactions/service'
 import { postgresReactionsStore } from '@/lib/reactions/store'
 
@@ -26,9 +24,7 @@ export async function setReactionAction(eventId: string, reaction: 'going' | 'in
   const actor = await getCurrentUser()
   try {
     const counts = await setReaction(actor, parsed.data.eventId, parsed.data.reaction, postgresReactionsStore)
-    // updateTag is the Server Action API for read-your-own-writes (see FEAT-2 findings).
-    updateTag(`event:${parsed.data.eventId}`)
-    updateTag(EVENTS_LIST_TAG)
+    // No cache purge here. Counts on other visitors' pages refresh within their cache windows (see README Caching).
     return { ok: true, counts }
   } catch (error) {
     if (error instanceof AuthRequiredError) {
