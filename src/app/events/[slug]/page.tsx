@@ -63,6 +63,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         <h1>{event.title}</h1>
         <p>{formatEventRange(event.startsAt, event.endsAt, timeZone)}</p>
         <p>{formatCategory(event.category)}</p>
+        {event.summary && <p>{event.summary}</p>}
         {(event.venueName || event.address) && (
           <address>
             {event.venueName && <p>{event.venueName}</p>}

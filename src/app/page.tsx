@@ -75,6 +75,7 @@ export default async function HomePage({
                 <h2>
                   <Link href={`/events/${event.slug}`}>{event.title}</Link>
                 </h2>
+                {event.summary && <p>{event.summary}</p>}
                 <p>{formatEventRange(event.startsAt, event.endsAt, place.timeZone)}</p>
                 {event.venueName && <p>{event.venueName}</p>}
                 <p>

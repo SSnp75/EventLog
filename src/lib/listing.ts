@@ -82,7 +82,7 @@ export const getGeneralListing = unstable_cache(
 
 export const SCOPE_LABELS: Record<Scope, string> = { local: 'Local', regional: 'Regional', national: 'National' }
 
-export type PlaceListingCard = ListingCard & { scope: Scope }
+export type PlaceListingCard = ListingCard & { scope: Scope; summary: string | null }
 export type PlaceListingPage = { events: PlaceListingCard[]; hasNextPage: boolean }
 
 const ANONYMOUS_SIGNALS: UserSignals = { interests: [], reactions: [] }

@@ -8,6 +8,7 @@ export const PLACE_CANDIDATE_LIMIT = 2000
 export type PlaceCandidate = RankableEvent & {
   slug: string
   title: string
+  summary: string | null
   endsAt: Date | null
   venueName: string | null
   city: string
@@ -31,6 +32,7 @@ export async function loadPlaceCandidates(place: Place, now: Date, q: string): P
       id: string
       slug: string
       title: string
+      summary: string | null
       category: string
       starts_at: Date
       ends_at: Date | null
@@ -44,7 +46,7 @@ export async function loadPlaceCandidates(place: Place, now: Date, q: string): P
       interested_count: number
     }[]
   >`
-    SELECT id, slug, title, category, starts_at, ends_at, venue_name, city, country_code,
+    SELECT id, slug, title, summary, category, starts_at, ends_at, venue_name, city, country_code,
       latitude, longitude, source_score, going_count, interested_count
     FROM events
     WHERE status = 'published'
@@ -59,6 +61,7 @@ export async function loadPlaceCandidates(place: Place, now: Date, q: string): P
     id: row.id,
     slug: row.slug,
     title: row.title,
+    summary: row.summary,
     category: row.category,
     startsAt: row.starts_at,
     endsAt: row.ends_at,

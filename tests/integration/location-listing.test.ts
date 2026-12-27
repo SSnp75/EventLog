@@ -159,6 +159,16 @@ describe('place listing', () => {
     expect(slugs).toEqual([arts.slug, popularMusic.slug])
     expect(events.every((event) => event.scope === 'local')).toBe(true)
   })
+  it('puts the stored summary on the listing card, and null when there is none', async () => {
+    const place = await findPlace('san-francisco-ca')
+    const summarised = await insertEvent({ label: 'summary-yes', latitude: 37.7, longitude: -122.4 })
+    await insertEvent({ label: 'summary-no', latitude: 37.7, longitude: -122.4 })
+    await sql`UPDATE events SET summary = ${'A relaxed evening of jazz by the bandshell.'} WHERE id = ${summarised.id}`
+    const events = await listAll(place, anonymous)
+    const bySlug = new Map(events.map((event) => [event.slug, event]))
+    expect(bySlug.get(summarised.slug)?.summary).toBe('A relaxed evening of jazz by the bandshell.')
+    expect(bySlug.get(`${slugPrefix}summary-no`)?.summary).toBeNull()
+  })
   it('shows a user-created event in its city when it has no coordinates', async () => {
     const place = await findPlace('san-francisco-ca')
     const author = await registerUser({
