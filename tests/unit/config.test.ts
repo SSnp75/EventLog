@@ -83,6 +83,16 @@ describe('parseConfig', () => {
     })
   })
 
+  it('accepts up to five iCal feed URLs', () => {
+    const urls = Array.from({ length: 5 }, (_, i) => `https://example.com/${i}.ics`).join(',')
+    expect(parseConfig({ ...validEnv, ICS_SOURCE_URLS: urls }).ICS_SOURCE_URLS).toHaveLength(5)
+  })
+  it('rejects six iCal feed URLs and names ICS_SOURCE_URLS', () => {
+    const urls = Array.from({ length: 6 }, (_, i) => `https://example.com/${i}.ics`).join(',')
+    expect(() => parseConfig({ ...validEnv, ICS_SOURCE_URLS: urls })).toThrow(
+      /ICS_SOURCE_URLS: must list at most 5 feeds/,
+    )
+  })
   it('rejects an unknown time zone', () => {
     expect(() =>
       parseConfig({ ...validEnv, EVENTLOG_LOCALITY_TIMEZONE: 'Mars/Olympus' }),

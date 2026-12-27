@@ -68,7 +68,9 @@ const envSchema = z
     REVALIDATE_SECRET: z.string().default(''),
 
     TICKETMASTER_API_KEY: z.string().default(''),
-    ICS_SOURCE_URLS: commaList.pipe(z.array(z.url({ protocol: /^https?$/ }))),
+    ICS_SOURCE_URLS: commaList.pipe(
+      z.array(z.url({ protocol: /^https?$/ })).max(5, 'must list at most 5 feeds'),
+    ),
     ANTHROPIC_API_KEY: z.string().default(''),
     SUMMARY_MODEL: z.string().default(''),
   })
