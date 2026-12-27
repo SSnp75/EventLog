@@ -13,10 +13,15 @@ export type NormalizedEvent = {
   endsAt: Date | null
   venueName: string | null
   address: string | null
+  city: string | null
+  region: string | null
+  countryCode: string | null
   latitude: number | null
   longitude: number | null
   sourceUrl: string | null
   imageUrl: string | null
+  // Position-based score in (0, 1]. Null for sources that do not rank their events.
+  sourceScore: number | null
 }
 const TICKETMASTER_SEGMENTS = new Map<string, Category>([
   ['Music', 'music'],

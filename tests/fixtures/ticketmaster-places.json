@@ -1,0 +1,52 @@
+{
+  "_embedded": {
+    "events": [
+      {
+        "id": "TMFIX0001",
+        "name": "Jazz Night at the Park",
+        "url": "https://www.example.com/events/TMFIX0001",
+        "dates": { "start": { "dateTime": "2030-06-14T02:30:00Z", "localDate": "2030-06-13" } },
+        "classifications": [{ "segment": { "name": "Music" }, "genre": { "name": "Jazz" } }],
+        "images": [{ "url": "https://images.example.com/tmfix0001.jpg", "width": 1024 }],
+        "_embedded": {
+          "venues": [
+            {
+              "name": "Golden Gate Park Bandshell",
+              "address": { "line1": "Music Concourse Dr" },
+              "city": { "name": "San Francisco" },
+              "state": { "name": "California", "stateCode": "CA" },
+              "country": { "name": "United States Of America", "countryCode": "US" },
+              "location": { "longitude": "-122.4602", "latitude": "37.7694" }
+            }
+          ]
+        }
+      },
+      {
+        "id": "TMFIX0002",
+        "name": "Community Garden Tour",
+        "url": "https://www.example.com/events/TMFIX0002",
+        "dates": { "start": { "dateTime": "2030-06-15T18:00:00Z" } },
+        "classifications": [{ "segment": { "name": "Miscellaneous" } }]
+      },
+      {
+        "id": "TMFIX0003",
+        "name": "JAZZ NIGHT: at the park!",
+        "url": "https://www.example.com/events/TMFIX0003",
+        "dates": { "start": { "dateTime": "2030-06-14T02:40:00Z" } },
+        "classifications": [{ "segment": { "name": "Music" } }],
+        "_embedded": {
+          "venues": [
+            {
+              "name": "Golden Gate Park Bandshell",
+              "address": { "line1": "Music Concourse Dr" },
+              "city": { "name": "San Francisco" },
+              "state": { "name": "California", "stateCode": "CA" },
+              "country": { "name": "United States Of America", "countryCode": "US" },
+              "location": { "longitude": "-122.4602", "latitude": "37.7694" }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
