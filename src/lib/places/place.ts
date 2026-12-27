@@ -1,4 +1,4 @@
-import { haversineKm } from '@/agent/normalize'
+import { haversineKm } from '@/lib/geo/distance'
 
 export type Place = {
   id: string
