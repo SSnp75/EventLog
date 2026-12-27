@@ -44,7 +44,7 @@ To stop the database and keep its data, run `docker compose stop db`. To delete 
 
 ## Event agent
 
-`npm run agent:run` runs one ingest cycle and exits. Each cycle fetches the configured sources, keeps events that start within `AGENT_LOOKAHEAD_DAYS` and (for Ticketmaster) within `EVENTLOG_RADIUS_KM`, and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
+`npm run agent:run` runs one ingest cycle and exits. Ticketmaster is searched once for each row in the `places` table, within `EVENTLOG_RADIUS_KM` of that place's centre, so one run makes one Ticketmaster call per place. The two sources are the Ticketmaster Discovery API and the iCal feeds you list in `ICS_SOURCE_URLS`. iCal events skip the distance check. Each cycle keeps events that start within `AGENT_LOOKAHEAD_DAYS` and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
 
 Sources and summaries are off until you set their values in `.env`:
 
@@ -54,7 +54,8 @@ Sources and summaries are off until you set their values in `.env`:
 
 With no source set, the run exits 0 and records a `no_sources` row in `agent_runs`. Otherwise each run records one row with status `ok`, or `partial` when a source failed. A summary is generated only for an event that has none or whose title, start, venue, or category changed.
 
-Before production use, confirm Ticketmaster's current terms for attribution and caching. The default Discovery quota is 5,000 calls per day.
+An event that appears in both sources is stored once. Two events are duplicates when their titles match after ignoring case, accents, and punctuation, their starts are within 30 minutes, and their venues match: either the venue names match, or both coordinates are within 0.3 km. The first event seen wins. Stored agent rows are seen first, then Ticketmaster events in place order, then iCal events. A duplicate is not inserted. Its provider is added to the winner's `also_listed_by`. A duplicate never re-adds an event that an admin hid or removed.
+Before production use, confirm Ticketmaster's current terms for attribution and caching. The default Discovery quota is 5,000 calls per day, so a run with N places uses N calls.
 
 Schedule the agent outside the app:
 
