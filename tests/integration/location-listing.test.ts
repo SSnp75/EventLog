@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { getSql } from '@/db/client'
 import { registerUser } from '@/lib/auth/accounts'
+import { postgresEventsStore } from '@/lib/events/store'
 import { loadUserSignals } from '@/lib/feed'
+import { loadPlaceCandidates } from '@/lib/location/candidates'
+import { rankForPlace } from '@/lib/location/scope'
 import { loadPlaceListing, type PlaceListingCard } from '@/lib/listing'
 import { setReaction } from '@/lib/reactions/service'
 import { postgresReactionsStore } from '@/lib/reactions/store'
@@ -155,5 +158,37 @@ describe('place listing', () => {
     expect(slugs).not.toContain(dislike.slug)
     expect(slugs).toEqual([arts.slug, popularMusic.slug])
     expect(events.every((event) => event.scope === 'local')).toBe(true)
+  })
+  it('shows a user-created event in its city when it has no coordinates', async () => {
+    const place = await findPlace('san-francisco-ca')
+    const author = await registerUser({
+      email: `${emailPrefix}author@example.com`,
+      password,
+      displayName: 'Author',
+    })
+    const slug = `${slugPrefix}user-created`
+    // The store fills country_code from config, so the row matches the place's country.
+    await postgresEventsStore.insertEvent({
+      slug,
+      title: 'Location user-created',
+      description: null,
+      category: 'music',
+      startsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+      endsAt: null,
+      venueName: null,
+      address: null,
+      city: 'San Francisco, CA',
+      sourceUrl: null,
+      imageUrl: null,
+      source: 'user',
+      authorId: author.id,
+      status: 'published',
+    })
+    const listed = await listAll(place, anonymous)
+    expect(listed.map((event) => event.slug)).toContain(slug)
+    // Same path as /for-you: candidates loaded for the place, then ranked.
+    const candidates = await loadPlaceCandidates(place, new Date(), '')
+    const feed = rankForPlace(candidates, place, anonymous, new Date())
+    expect(feed.map((event) => event.slug)).toContain(slug)
   })
 })
