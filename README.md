@@ -71,6 +71,15 @@ schtasks /Create /SC HOURLY /MO 6 /TN EventLogAgent /TR "cmd /c cd /d c:\Project
 
 Set `APP_BASE_URL` and `REVALIDATE_SECRET` so the agent can purge the listing cache after each run. Without them, new events appear after the 60-second listing window.
 
+## Location
+
+The home page lists events near one place. Choose a place with the picker on `/` (`/?place=<slug>`, for example `/?place=chicago-il`). The picker is a plain form, so it works with JavaScript off. A default place is used when no place is chosen; set it with `EVENTLOG_DEFAULT_PLACE` (default `san-francisco-ca`).
+
+- "Use my location" is optional. It asks the browser for a position only after you click it, picks the nearest place, and opens `/?place=<slug>`. The coordinates stay in the browser and are never sent to the server.
+- Events are grouped by scope relative to the place: local within 25 km, regional within 250 km, national beyond that. Only events in the place's country are shown. An event without coordinates is local when its city equals the place name. Within each scope, events are ordered by popularity, then by start time.
+- Signed-in users save a home place at `/settings/location`. `/for-you` uses it, with the user's interests and reactions. Without a home place, `/for-you` uses the default place and links to the settings page.
+- Each place view reads at most 2,000 upcoming events. Events beyond that cap, sorted by start time, are not shown.
+
 ## Moderation and admin
 
 - Any signed-in user can report an event. An event with `REPORT_AUTO_HIDE_THRESHOLD` distinct reporters (default 3) is hidden automatically. One user's repeat reports count once.
@@ -115,11 +124,12 @@ npm run start
 | Route | Origin cache (Next) | Cache-Control sent | How it refreshes |
 | --- | --- | --- | --- |
 | `/` (listing, without `q` or `page`) | Renders per request, because it reads the query string. The listing query result is cached for 60 seconds. | `public, s-maxage=60` (set in `next.config.ts`) | Origin query cache expires after 60 seconds, or on an `events:list` purge. A CDN keeps its copy up to 60 seconds more, and an `events:list` purge does not reach it |
+| `/?place=<slug>` (without `q` or `page`) | Renders per request. The place listing is cached for 60 seconds, per place and page. | `public, s-maxage=60` (set in `next.config.ts`; each place has its own CDN entry) | Origin query cache expires after 60 seconds, or on an `events:list` purge. The place list in the picker is cached for 3600 seconds under its own tag, `places:list`, which the agent does not purge |
 | `/?q=...` and `/?page=...` (search and pagination) | Renders per request, with the same 60-second query cache. | `private, no-cache, no-store, max-age=0, must-revalidate` | Query cache expires after 60 seconds, or on an `events:list` purge |
 | `/events/[slug]` | Incremental static regeneration, 300 seconds. Each slug renders on its first request. | `s-maxage=300, stale-while-revalidate=31535700` | 300 seconds, or an `events:list` purge |
 | `/sitemap.xml` | Renders on request (not prerendered at build). The event list is cached for 3600 seconds. | `public, max-age=0, must-revalidate` (no `s-maxage`, so a CDN asks the origin on each request) | 3600 seconds (an `events:list` purge does not reach it) |
 | `/robots.txt` | Prerendered at build | `public, max-age=0, must-revalidate` | Rebuild |
-| `/for-you`, `/settings/interests`, `/events/new`, `/admin/*`, `/login`, `/signup`, `/api/me` | Never cached | `private, no-cache, no-store, max-age=0, must-revalidate` | Not applicable |
+| `/for-you`, `/settings/interests`, `/settings/location`, `/events/new`, `/admin/*`, `/login`, `/signup`, `/api/me` | Never cached | `private, no-cache, no-store, max-age=0, must-revalidate` | Not applicable |
 
 - Creating an event, reporting, hiding, or restoring calls `updateTag('events:list')` in the web app. Listing and event pages then show the change on the next request.
 - Reacting does not purge the cache. The acting user sees their new counts at once, from the action's response. Other visitors see new counts on the listing within 60 seconds at the origin (plus the CDN window, see Deployment), and on an event page within 300 seconds.
@@ -130,6 +140,7 @@ npm run start
 ## Scaling
 
 - The design estimate is 1,000,000 visitors and about 10 million page views a month, which is about 40 requests a second at peak. Most of those are event pages, which a CDN can serve from its cache. This estimate was not load tested.
+- A place view ranks at most 2,000 upcoming events in memory (`PLACE_CANDIDATE_LIMIT` in `src/lib/location/candidates.ts`). Events beyond the cap, sorted by start time, do not appear in that place. Raise the cap only after measuring the cost.
 - One origin with a CDN in front is enough for that estimate. Each Node process keeps its own cache. `revalidateTag` and `updateTag` clear only the process that receives the call, so running several origins needs a shared cache handler. That is not built yet.
 - Reaction counts on other visitors' pages lag by the cache windows, and the app does not purge them per reaction. A targeted per-event purge needs a per-event cache tag on the listing and event page, or the counts moved out of the cached pages. Neither is built yet.
 
