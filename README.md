@@ -48,14 +48,16 @@ To stop the database and keep its data, run `docker compose stop db`. To delete 
 
 Sources and summaries are off until you set their values in `.env`:
 
-- `TICKETMASTER_API_KEY`: Ticketmaster Discovery API (v2). Empty disables it.
-- `ICS_SOURCE_URLS`: comma-separated iCal feeds that you have confirmed you may use. Empty disables them.
+- `TICKETMASTER_API_KEY`: Ticketmaster Discovery API (v2). Empty disables it. Keep it empty until you have read Ticketmaster's current terms. The code is ready, but the source is off by default.
+- `ICS_SOURCE_URLS`: comma-separated iCal feeds that you have confirmed you may use. Empty disables them. Use at most 5 URLs; a sixth fails the config check. Pick feeds whose terms allow automated reading, and check each feed's terms yourself. This project ships no feed URLs.
 - `ANTHROPIC_API_KEY` and `SUMMARY_MODEL`: LLM summaries. An empty key disables them. A key without a model makes the config check fail.
 
 With no source set, the run exits 0 and records a `no_sources` row in `agent_runs`. Otherwise each run records one row with status `ok`, or `partial` when a source failed. A summary is generated only for an event that has none or whose title, start, venue, or category changed.
 
+The listing and the event page show the stored summary when one exists. Listings sort by popularity: 2 x going + 1 x interested + 5 x source score, where the source score counts as 0 when the source gives none (iCal does not). Ties go to the earlier start, then to the smaller id. Views are not counted, because the app does not store them. On a place listing, scope (local, regional, national) comes before popularity.
+
 An event that appears in both sources is stored once. Two events are duplicates when their titles match after ignoring case, accents, and punctuation, their starts are within 30 minutes, and their venues match: either the venue names match, or both coordinates are within 0.3 km. The first event seen wins. Stored agent rows are seen first, then Ticketmaster events in place order, then iCal events. A duplicate is not inserted. Its provider is added to the winner's `also_listed_by`. A duplicate never re-adds an event that an admin hid or removed.
-Before production use, confirm Ticketmaster's current terms for attribution and caching. The default Discovery quota is 5,000 calls per day, so a run with N places uses N calls.
+Ticketmaster stays off until its terms are read. Before enabling it, confirm its current terms for attribution and caching. The default Discovery quota is 5,000 calls per day, so a run with N places uses N calls.
 
 Schedule the agent outside the app:
 
