@@ -49,7 +49,7 @@ To stop the database and keep its data, run `docker compose stop db`. To delete 
 Sources and summaries are off until you set their values in `.env`:
 
 - `TICKETMASTER_API_KEY`: Ticketmaster Discovery API (v2). Empty disables it. Keep it empty until you have read Ticketmaster's current terms. The code is ready, but the source is off by default.
-- `ICS_SOURCE_URLS`: comma-separated iCal feeds that you have confirmed you may use. Empty disables them. Use at most 5 URLs; a sixth fails the config check. Pick feeds whose terms allow automated reading, and check each feed's terms yourself. This project ships no feed URLs.
+- `ICS_SOURCE_URLS`: comma-separated iCal feeds that you have confirmed you may use. Empty disables them. Use at most 5 URLs; a sixth fails the config check. Pick feeds whose terms allow automated reading, and check each feed's terms yourself. This project ships no feed URLs: the operator supplies 1 to 5 feed URLs, and should record each feed's terms link next to its URL.
 - `ANTHROPIC_API_KEY` and `SUMMARY_MODEL`: LLM summaries. An empty key disables them. A key without a model makes the config check fail.
 
 With no source set, the run exits 0 and records a `no_sources` row in `agent_runs`. Otherwise each run records one row with status `ok`, or `partial` when a source failed. A summary is generated only for an event that has none or whose title, start, venue, or category changed.
