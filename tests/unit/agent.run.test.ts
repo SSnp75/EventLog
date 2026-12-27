@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runAgentCycle } from '@/agent/run'
 import { summaryHash, type SummaryClient } from '@/agent/summarize'
@@ -289,6 +290,44 @@ describe('runAgentCycle cache purge', () => {
 
     const purge = fetchImpl.mock.calls.find(([url]) => String(url).includes('/api/revalidate'))
     expect(purge).toBeUndefined()
+  })
+})
+
+describe('runAgentCycle with two iCal feeds', () => {
+  const FEED_A = 'https://feed-a.example/calendar.ics'
+  const FEED_B = 'https://feed-b.example/calendar.ics'
+
+  // Serves the two fixture feeds, which both list the same jazz night 5 minutes apart.
+  function twoFeedFetch() {
+    const bodies: Record<string, string> = {
+      [FEED_A]: readFileSync(new URL('../fixtures/ics/jazz-park-feed-a.ics', import.meta.url), 'utf8'),
+      [FEED_B]: readFileSync(new URL('../fixtures/ics/jazz-park-feed-b.ics', import.meta.url), 'utf8'),
+    }
+    return vi.fn(async (url: string | URL | Request) => {
+      const body = bodies[String(url)]
+      return body === undefined ? new Response('not found', { status: 404 }) : new Response(body, { status: 200 })
+    })
+  }
+
+  it('stores the shared event once, from the first feed, with no also_listed_by entry', async () => {
+    const fetchImpl = twoFeedFetch()
+    const { store, upserted } = memoryStore()
+    const result = await runAgentCycle({
+      config: configWith({ ICS_SOURCE_URLS: `${FEED_A},${FEED_B}` }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+
+    const jazzRows = upserted.filter((row) => row.title === 'Jazz Night at the Park')
+    expect(jazzRows).toHaveLength(1)
+    expect(jazzRows[0]).toMatchObject({ provider: 'ics', externalId: 'ics:jazz-a-2030-06-14@fixture.example', alsoListedBy: [] })
+    expect(upserted.map((row) => row.externalId).sort()).toEqual([
+      'ics:jazz-a-2030-06-14@fixture.example',
+      'ics:piano-b-2030-06-21@fixture.example',
+    ])
+    expect(result.status).toBe('ok')
   })
 })
 
