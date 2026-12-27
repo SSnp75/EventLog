@@ -88,4 +88,14 @@ describe('parseConfig', () => {
       parseConfig({ ...validEnv, EVENTLOG_LOCALITY_TIMEZONE: 'Mars/Olympus' }),
     ).toThrow(/EVENTLOG_LOCALITY_TIMEZONE: must be a valid IANA time zone/)
   })
+  it('defaults the locality country code to US and the default place to san-francisco-ca', () => {
+    const config = parseConfig(validEnv)
+    expect(config.EVENTLOG_LOCALITY_COUNTRY_CODE).toBe('US')
+    expect(config.EVENTLOG_DEFAULT_PLACE).toBe('san-francisco-ca')
+  })
+  it('rejects a locality country code that is not two uppercase letters', () => {
+    expect(() => parseConfig({ ...validEnv, EVENTLOG_LOCALITY_COUNTRY_CODE: 'usa' })).toThrow(
+      /EVENTLOG_LOCALITY_COUNTRY_CODE: must be a two-letter country code/,
+    )
+  })
 })
