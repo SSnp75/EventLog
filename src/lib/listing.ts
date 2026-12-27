@@ -54,7 +54,8 @@ export async function loadGeneralListing({ q, page }: ListingQuery): Promise<Lis
     SELECT id, slug, title, starts_at, ends_at, venue_name, category, going_count, interested_count
     FROM events
     WHERE status = 'published' AND starts_at >= now() ${search}
-    ORDER BY (2 * going_count + interested_count) DESC, starts_at ASC, id ASC
+    -- Same formula as popularity() in ranking.ts: going x2, interested x1, source score x5.
+    ORDER BY (2 * going_count + interested_count + 5 * coalesce(source_score, 0)) DESC, starts_at ASC, id ASC
     LIMIT ${LISTING_PAGE_SIZE + 1} OFFSET ${offset}
   `
   const hasNextPage = rows.length > LISTING_PAGE_SIZE
@@ -109,6 +110,7 @@ export async function loadPlaceListing(
     goingCount: event.goingCount,
     interestedCount: event.interestedCount,
     scope: event.scope,
+    summary: event.summary,
   }))
   return { events, hasNextPage: window.length > LISTING_PAGE_SIZE }
 }
