@@ -104,7 +104,7 @@ npm run build
 npm run start
 ```
 
-- `npm run start` serves on port 3000. Put a CDN in front of it. The CDN must honor `s-maxage`, because that header is what lets it keep event pages across visitors.
+- `npm run start` serves on port 3000. Put a CDN in front of it. The CDN must honor `s-maxage`, because that header is what lets it keep event pages and the unfiltered listing across visitors. A CDN can keep the unfiltered `/` for up to 60 seconds plus the 60-second origin window, about 120 seconds in all. This app cannot purge a CDN, so new events, hides, and reaction counts reach CDN visitors only after that window.
 - `npm run build` does not read the database. `/sitemap.xml` renders on its first request and caches its event list for an hour, so the database must be reachable at runtime, not at build time.
 - Run `npm run db:migrate` before each start after an upgrade. It applies only new migrations.
 - Required at runtime: `DATABASE_URL`, `APP_BASE_URL`, `EVENTLOG_LOCALITY_NAME`, `EVENTLOG_LOCALITY_TIMEZONE`, `EVENTLOG_LOCALITY_LAT`, `EVENTLOG_LOCALITY_LNG`, `EVENTLOG_RADIUS_KM`. `APP_BASE_URL` goes into canonical URLs, the sitemap, and the agent's cache purge.
@@ -113,7 +113,8 @@ npm run start
 
 | Route | Origin cache (Next) | Cache-Control sent | How it refreshes |
 | --- | --- | --- | --- |
-| `/` (listing, with or without `q` and `page`) | Renders per request, because it reads the query string. The listing query result is cached for 60 seconds. | `private, no-cache, no-store, max-age=0, must-revalidate` | Query cache expires after 60 seconds, or on an `events:list` purge |
+| `/` (listing, without `q` or `page`) | Renders per request, because it reads the query string. The listing query result is cached for 60 seconds. | `public, s-maxage=60` (set in `next.config.ts`) | Origin query cache expires after 60 seconds, or on an `events:list` purge. A CDN keeps its copy up to 60 seconds more, and an `events:list` purge does not reach it |
+| `/?q=...` and `/?page=...` (search and pagination) | Renders per request, with the same 60-second query cache. | `private, no-cache, no-store, max-age=0, must-revalidate` | Query cache expires after 60 seconds, or on an `events:list` purge |
 | `/events/[slug]` | Incremental static regeneration, 300 seconds. Each slug renders on its first request. | `s-maxage=300, stale-while-revalidate=31535700` | 300 seconds, or an `events:list` purge |
 | `/sitemap.xml` | Renders on request (not prerendered at build). The event list is cached for 3600 seconds. | `public, max-age=0, must-revalidate` (no `s-maxage`, so a CDN asks the origin on each request) | 3600 seconds (an `events:list` purge does not reach it) |
 | `/robots.txt` | Prerendered at build | `public, max-age=0, must-revalidate` | Rebuild |
