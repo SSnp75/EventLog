@@ -1,0 +1,13 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//EventLog Fixtures//Farmers market//EN
+BEGIN:VEVENT
+UID:farmers-market-2030-06-08@fixture.example
+DTSTAMP:20300101T000000Z
+DTSTART:20300608T170000Z
+DTEND:20300608T200000Z
+SUMMARY:Farmers market
+LOCATION:Civic Center Plaza
+URL:https://feed-c.example/market
+END:VEVENT
+END:VCALENDAR
