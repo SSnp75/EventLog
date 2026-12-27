@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runAgentCycle } from '@/agent/run'
 import { summaryHash, type SummaryClient } from '@/agent/summarize'
 import type { AgentEventRow, AgentRunRecord, AgentStore, SummaryCandidate } from '@/agent/store'
+import type { Place } from '@/lib/places/place'
 import { parseConfig, type Config } from '@/lib/config'
+
 const NOW = new Date('2030-06-01T00:00:00Z')
+
 const BASE_ENV: Record<string, string> = {
   DATABASE_URL: 'postgres://eventlog:eventlog@localhost:5432/eventlog',
   APP_BASE_URL: 'https://eventlog.example.com',
@@ -13,9 +16,11 @@ const BASE_ENV: Record<string, string> = {
   EVENTLOG_LOCALITY_LNG: '-122.4194',
   EVENTLOG_RADIUS_KM: '40',
 }
+
 function configWith(extra: Record<string, string>): Config {
   return parseConfig({ ...BASE_ENV, ...extra })
 }
+
 const ICS_FEED = [
   'BEGIN:VCALENDAR',
   'VERSION:2.0',
@@ -28,6 +33,29 @@ const ICS_FEED = [
   'END:VEVENT',
   'END:VCALENDAR',
 ].join('\r\n')
+
+const SF_PLACE: Place = {
+  id: 'place-sf',
+  slug: 'san-francisco-ca',
+  name: 'San Francisco, CA',
+  region: 'CA',
+  countryCode: 'US',
+  latitude: 37.7749,
+  longitude: -122.4194,
+  timeZone: 'America/Los_Angeles',
+}
+
+const CHICAGO_PLACE: Place = {
+  id: 'place-chi',
+  slug: 'chicago-il',
+  name: 'Chicago, IL',
+  region: 'IL',
+  countryCode: 'US',
+  latitude: 41.8781,
+  longitude: -87.6298,
+  timeZone: 'America/Chicago',
+}
+
 // Routes by URL: the Ticketmaster host returns 500, the calendar feed works, the revalidate route accepts.
 function routedFetch() {
   return vi.fn(async (url: string | URL | Request) => {
@@ -41,10 +69,48 @@ function routedFetch() {
     return new Response(ICS_FEED, { status: 200 })
   })
 }
-function memoryStore(candidates: SummaryCandidate[] = []) {
+
+// Discovery stand-in. Each event is placed at the search centre, so it always passes the radius check.
+function discoveryResponse(
+  url: string,
+  events: { id: string; name: string; startsAt: string; venueName: string }[],
+): Response {
+  const [lat, lng] = (new URL(url).searchParams.get('latlong') ?? '').split(',')
+  const body = {
+    _embedded: {
+      events: events.map((event) => ({
+        id: event.id,
+        name: event.name,
+        dates: { start: { dateTime: event.startsAt } },
+        classifications: [{ segment: { name: 'Music' } }],
+        _embedded: { venues: [{ name: event.venueName, location: { latitude: lat, longitude: lng } }] },
+      })),
+    },
+  }
+  return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+}
+
+function discoveryFetch(
+  events: { id: string; name: string; startsAt: string; venueName: string }[],
+  ics: string | null = null,
+) {
+  return vi.fn(async (url: string | URL | Request) => {
+    const href = String(url)
+    if (href.includes('/api/revalidate')) {
+      return new Response(null, { status: 204 })
+    }
+    if (href.includes('ticketmaster.com')) {
+      return discoveryResponse(href, events)
+    }
+    return new Response(ics ?? ICS_FEED, { status: 200 })
+  })
+}
+
+function memoryStore(candidates: SummaryCandidate[] = [], places: Place[] = [SF_PLACE, CHICAGO_PLACE]) {
   const upserted: AgentEventRow[] = []
   const summaries: { id: string; summary: string; hash: string }[] = []
   const runs: AgentRunRecord[] = []
+  const alsoListed: { id: string; provider: string }[] = []
   const store: AgentStore = {
     upsertAgentEvents: vi.fn(async (rows: AgentEventRow[]) => {
       upserted.push(...rows)
@@ -57,9 +123,15 @@ function memoryStore(candidates: SummaryCandidate[] = []) {
     recordRun: vi.fn(async (run: AgentRunRecord) => {
       runs.push(run)
     }),
+    listPlaces: vi.fn(async () => places),
+    listAgentEventsInWindow: vi.fn(async () => []),
+    addAlsoListedBy: vi.fn(async (id: string, provider: string) => {
+      alsoListed.push({ id, provider })
+    }),
   }
-  return { store, upserted, summaries, runs }
+  return { store, upserted, summaries, runs, alsoListed }
 }
+
 const candidate: SummaryCandidate = {
   id: 'event-1',
   title: 'Jazz Night at the Park',
@@ -68,13 +140,16 @@ const candidate: SummaryCandidate = {
   address: 'Music Concourse Dr',
   category: 'music',
 }
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
+
 describe('runAgentCycle with no sources', () => {
   it('records a no_sources run and fetches nothing', async () => {
     const fetchImpl = routedFetch()
     const { store, runs, upserted } = memoryStore()
+
     const result = await runAgentCycle({
       config: configWith({}),
       fetchImpl: fetchImpl as unknown as typeof fetch,
@@ -82,6 +157,7 @@ describe('runAgentCycle with no sources', () => {
       llm: null,
       store,
     })
+
     expect(result.status).toBe('no_sources')
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(upserted).toHaveLength(0)
@@ -89,11 +165,13 @@ describe('runAgentCycle with no sources', () => {
     expect(runs[0]?.status).toBe('no_sources')
   })
 })
+
 describe('runAgentCycle with a failing source', () => {
   it('marks the run partial and still upserts the other source', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const fetchImpl = routedFetch()
     const { store, upserted, runs } = memoryStore()
+
     const result = await runAgentCycle({
       config: configWith({
         TICKETMASTER_API_KEY: 'tm-secret-key',
@@ -104,6 +182,7 @@ describe('runAgentCycle with a failing source', () => {
       llm: null,
       store,
     })
+
     expect(result.status).toBe('partial')
     expect(upserted.map((row) => row.externalId)).toEqual(['ics:market@example.org'])
     expect(upserted[0]?.city).toBe('San Francisco, CA')
@@ -112,15 +191,18 @@ describe('runAgentCycle with a failing source', () => {
     expect(runs[0]?.error).not.toContain('tm-secret-key')
   })
 })
+
 describe('runAgentCycle summaries', () => {
   const summaryEnv = {
     ICS_SOURCE_URLS: 'https://calendar.example.org/feed.ics',
     ANTHROPIC_API_KEY: 'sk-test',
     SUMMARY_MODEL: 'test-model',
   }
+
   it('stores the summary with the hash of the event fields', async () => {
     const llm: SummaryClient = vi.fn(async () => 'A relaxed evening of jazz.')
     const { store, summaries } = memoryStore([candidate])
+
     const result = await runAgentCycle({
       config: configWith(summaryEnv),
       fetchImpl: routedFetch() as unknown as typeof fetch,
@@ -128,18 +210,21 @@ describe('runAgentCycle summaries', () => {
       llm,
       store,
     })
+
     expect(result.summariesWritten).toBe(1)
     expect(summaries).toEqual([
       { id: 'event-1', summary: 'A relaxed evening of jazz.', hash: summaryHash(candidate) },
     ])
     expect(store.listEventsNeedingSummary).toHaveBeenCalledWith(50)
   })
+
   it('leaves the summary unchanged when the model call fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const llm: SummaryClient = vi.fn(async () => {
       throw new Error('Anthropic request failed with HTTP 500')
     })
     const { store, summaries, runs } = memoryStore([candidate])
+
     const result = await runAgentCycle({
       config: configWith(summaryEnv),
       fetchImpl: routedFetch() as unknown as typeof fetch,
@@ -147,6 +232,7 @@ describe('runAgentCycle summaries', () => {
       llm,
       store,
     })
+
     expect(result.summariesWritten).toBe(0)
     expect(summaries).toHaveLength(0)
     expect(result.status).toBe('ok')
@@ -154,11 +240,14 @@ describe('runAgentCycle summaries', () => {
     expect(consoleError).toHaveBeenCalled()
   })
 })
+
 describe('runAgentCycle cache purge', () => {
   const icsOnly = { ICS_SOURCE_URLS: 'https://calendar.example.org/feed.ics' }
+
   it('calls the revalidate route when the base URL and the secret are both set', async () => {
     const fetchImpl = routedFetch()
     const { store } = memoryStore()
+
     await runAgentCycle({
       config: configWith({ ...icsOnly, REVALIDATE_SECRET: 'purge-secret' }),
       fetchImpl: fetchImpl as unknown as typeof fetch,
@@ -166,6 +255,7 @@ describe('runAgentCycle cache purge', () => {
       llm: null,
       store,
     })
+
     const purge = fetchImpl.mock.calls.find(([url]) => String(url).includes('/api/revalidate'))
     expect(purge).toBeDefined()
     const [url, init] = purge as unknown as [string, RequestInit]
@@ -176,9 +266,11 @@ describe('runAgentCycle cache purge', () => {
     })
     expect(JSON.parse(String(init.body))).toEqual({ tags: ['events:list'] })
   })
+
   it('does not call the revalidate route when the secret is empty', async () => {
     const fetchImpl = routedFetch()
     const { store } = memoryStore()
+
     await runAgentCycle({
       config: configWith(icsOnly),
       fetchImpl: fetchImpl as unknown as typeof fetch,
@@ -186,7 +278,100 @@ describe('runAgentCycle cache purge', () => {
       llm: null,
       store,
     })
+
     const purge = fetchImpl.mock.calls.find(([url]) => String(url).includes('/api/revalidate'))
     expect(purge).toBeUndefined()
+  })
+})
+
+describe('runAgentCycle with places', () => {
+  const tmOnly = { TICKETMASTER_API_KEY: 'tm-test-key' }
+  const jazz = {
+    id: 'TM-JAZZ',
+    name: 'Jazz Night at the Park',
+    startsAt: '2030-06-14T02:30:00Z',
+    venueName: 'Golden Gate Park Bandshell',
+  }
+
+  it('fetches Ticketmaster once per place, each with that place coordinates', async () => {
+    const fetchImpl = discoveryFetch([jazz])
+    const { store } = memoryStore()
+
+    await runAgentCycle({
+      config: configWith(tmOnly),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+
+    const latlongs = fetchImpl.mock.calls
+      .map(([url]) => String(url))
+      .filter((href) => href.includes('ticketmaster.com'))
+      .map((href) => new URL(href).searchParams.get('latlong'))
+    expect(latlongs).toEqual(['37.7749,-122.4194', '41.8781,-87.6298'])
+  })
+
+  it('upserts an event returned by both places once', async () => {
+    const fetchImpl = discoveryFetch([jazz])
+    const { store, upserted } = memoryStore()
+
+    await runAgentCycle({
+      config: configWith(tmOnly),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+
+    expect(upserted.filter((row) => row.externalId === 'ticketmaster:TM-JAZZ')).toHaveLength(1)
+  })
+
+  it('stores a cross-source duplicate once, with the other provider in alsoListedBy', async () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:jazz-park@example.org',
+      'DTSTAMP:20300101T000000Z',
+      'DTSTART:20300614T023000Z',
+      'SUMMARY:Jazz night at the park',
+      'LOCATION:Golden Gate Park Bandshell',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n')
+    const fetchImpl = discoveryFetch([jazz], ics)
+    const { store, upserted } = memoryStore()
+
+    const result = await runAgentCycle({
+      config: configWith({ ...tmOnly, ICS_SOURCE_URLS: 'https://calendar.example.org/feed.ics' }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+
+    expect(result.status).toBe('ok')
+    expect(upserted).toHaveLength(1)
+    expect(upserted[0]?.provider).toBe('ticketmaster')
+    expect(upserted[0]?.alsoListedBy).toEqual(['ics'])
+  })
+
+  it('makes no Ticketmaster request when the places list is empty', async () => {
+    const fetchImpl = routedFetch()
+    const { store, runs } = memoryStore([], [])
+
+    const result = await runAgentCycle({
+      config: configWith(tmOnly),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+
+    const ticketmasterCalls = fetchImpl.mock.calls.filter(([url]) => String(url).includes('ticketmaster.com'))
+    expect(ticketmasterCalls).toHaveLength(0)
+    expect(result.status).toBe('ok')
+    expect(runs[0]?.error).toBeNull()
   })
 })
