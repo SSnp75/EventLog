@@ -38,7 +38,7 @@ Open http://localhost:3000. Edit `.env` if you need different values. Never comm
 
 ## Database
 
-Postgres runs in `docker-compose.yml` as service `db` (image `postgres:16`, port 5432, named volume `eventlog-db`). Migrations are plain SQL files in `src/db/migrations`, applied in filename order and recorded in the `schema_migrations` table. `0001_init.sql` creates every table.
+Postgres runs in `docker-compose.yml` as service `db` (image `postgres:16`, port 5432, named volume `eventlog-db`). Migrations are plain SQL files in `src/db/migrations`, applied in filename order and recorded in the `schema_migrations` table. `0001_init.sql` creates every table. `0002_places_and_scope.sql` adds the `places` table with six US metro seeds (San Francisco, Los Angeles, New York, Chicago, Austin, Seattle), the `user_home_places` table, and the nullable event columns `region`, `country_code`, `provider`, `source_score`, and `also_listed_by`. It backfills `country_code` to `US` for existing rows, assuming the existing site is US-based.
 
 To stop the database and keep its data, run `docker compose stop db`. To delete the data, run `docker compose down -v`.
 
