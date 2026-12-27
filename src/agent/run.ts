@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { EVENTS_LIST_TAG } from '@/lib/cache-tags'
 import type { Config } from '@/lib/config'
 import { makeSlug } from '@/lib/events/slug'
+import { REGIONAL_RADIUS_KM } from '@/lib/location/scope'
 import { DUPLICATE_WINDOW_MS, planIngest, type DedupeCandidate } from './dedupe'
 import { withinLookahead, withinRadius, type NormalizedEvent } from './normalize'
 import { fetchIcsEvents } from './sources/ics'
@@ -112,7 +113,9 @@ export async function runAgentCycle(options: RunAgentCycleOptions): Promise<Agen
   const to = new Date(now.getTime() + config.AGENT_LOOKAHEAD_DAYS * MS_PER_DAY)
 
   if (useTicketmaster) {
-    // One search per place, centred on the place. An empty places table makes no request.
+    // One search per place, centred on the place, at the regional radius so the regional and national
+    // tiers get events. Scope (local, regional, national) is set when the listing is read.
+    // An empty places table makes no request.
     const places = await store.listPlaces()
     for (const place of places) {
       try {
@@ -120,7 +123,7 @@ export async function runAgentCycle(options: RunAgentCycleOptions): Promise<Agen
           apiKey: config.TICKETMASTER_API_KEY,
           lat: place.latitude,
           lng: place.longitude,
-          radiusKm: config.EVENTLOG_RADIUS_KM,
+          radiusKm: REGIONAL_RADIUS_KM,
           from: now,
           to,
           fetchImpl,
@@ -129,7 +132,7 @@ export async function runAgentCycle(options: RunAgentCycleOptions): Promise<Agen
         const center = { lat: place.latitude, lng: place.longitude }
         for (const event of events) {
           if (
-            withinRadius(event, center, config.EVENTLOG_RADIUS_KM) &&
+            withinRadius(event, center, REGIONAL_RADIUS_KM) &&
             withinLookahead(event.startsAt, now, config.AGENT_LOOKAHEAD_DAYS)
           ) {
             incoming.push(toCandidate(event, fallback))

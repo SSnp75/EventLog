@@ -4,6 +4,7 @@ import { summaryHash, type SummaryClient } from '@/agent/summarize'
 import type { AgentEventRow, AgentRunRecord, AgentStore, SummaryCandidate } from '@/agent/store'
 import type { Place } from '@/lib/places/place'
 import { parseConfig, type Config } from '@/lib/config'
+import { classifyScope } from '@/lib/location/scope'
 
 const NOW = new Date('2030-06-01T00:00:00Z')
 
@@ -71,10 +72,10 @@ function routedFetch() {
 }
 
 // Discovery stand-in. Each event is placed at the search centre, so it always passes the radius check.
-function discoveryResponse(
-  url: string,
-  events: { id: string; name: string; startsAt: string; venueName: string }[],
-): Response {
+// An event can set its own venue coordinates. Without them, the venue sits at the search centre.
+type DiscoveryEvent = { id: string; name: string; startsAt: string; venueName: string; latitude?: string; longitude?: string }
+
+function discoveryResponse(url: string, events: DiscoveryEvent[]): Response {
   const [lat, lng] = (new URL(url).searchParams.get('latlong') ?? '').split(',')
   const body = {
     _embedded: {
@@ -83,7 +84,14 @@ function discoveryResponse(
         name: event.name,
         dates: { start: { dateTime: event.startsAt } },
         classifications: [{ segment: { name: 'Music' } }],
-        _embedded: { venues: [{ name: event.venueName, location: { latitude: lat, longitude: lng } }] },
+        _embedded: {
+          venues: [
+            {
+              name: event.venueName,
+              location: { latitude: event.latitude ?? lat, longitude: event.longitude ?? lng },
+            },
+          ],
+        },
       })),
     },
   }
@@ -91,7 +99,7 @@ function discoveryResponse(
 }
 
 function discoveryFetch(
-  events: { id: string; name: string; startsAt: string; venueName: string }[],
+  events: DiscoveryEvent[],
   ics: string | null = null,
 ) {
   return vi.fn(async (url: string | URL | Request) => {
@@ -355,6 +363,22 @@ describe('runAgentCycle with places', () => {
     expect(upserted).toHaveLength(1)
     expect(upserted[0]?.provider).toBe('ticketmaster')
     expect(upserted[0]?.alsoListedBy).toEqual(['ics'])
+  })
+
+  it('stores a Ticketmaster event about 100 km away and classifies it regional', async () => {
+    // 0.9 degrees of latitude is about 100 km north of the San Francisco place.
+    const northOfSf = { ...jazz, id: 'TM-NORTH', latitude: '38.6749', longitude: '-122.4194' }
+    const fetchImpl = discoveryFetch([northOfSf])
+    const { store, upserted } = memoryStore()
+    await runAgentCycle({
+      config: configWith(tmOnly),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+    const row = upserted.find((stored) => stored.externalId === 'ticketmaster:TM-NORTH')
+    expect(row && classifyScope(row, SF_PLACE)).toBe('regional')
   })
 
   it('makes no Ticketmaster request when the places list is empty', async () => {
