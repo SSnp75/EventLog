@@ -44,7 +44,7 @@ To stop the database and keep its data, run `docker compose stop db`. To delete 
 
 ## Event agent
 
-`npm run agent:run` runs one ingest cycle and exits. Ticketmaster is searched once for each row in the `places` table, within `EVENTLOG_RADIUS_KM` of that place's centre, so one run makes one Ticketmaster call per place. The two sources are the Ticketmaster Discovery API and the iCal feeds you list in `ICS_SOURCE_URLS`. iCal events skip the distance check. Each cycle keeps events that start within `AGENT_LOOKAHEAD_DAYS` and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
+`npm run agent:run` runs one ingest cycle and exits. Ticketmaster is searched once for each row in the `places` table, within 250 km (the regional radius in `src/lib/location/scope.ts`) of that place's centre, so one run makes one Ticketmaster call per place. The two sources are the Ticketmaster Discovery API and the iCal feeds you list in `ICS_SOURCE_URLS`. iCal events skip the distance check and have no coordinates, so they are listed as local only, under the place whose name equals `EVENTLOG_LOCALITY_NAME`. They do not appear under other places. Each cycle keeps events that start within `AGENT_LOOKAHEAD_DAYS` and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
 
 Sources and summaries are off until you set their values in `.env`:
 
