@@ -2,12 +2,10 @@ import { createHash } from 'node:crypto'
 import { EVENTS_LIST_TAG } from '@/lib/cache-tags'
 import type { Config } from '@/lib/config'
 import { makeSlug } from '@/lib/events/slug'
-import { REGIONAL_RADIUS_KM } from '@/lib/location/scope'
 import { DUPLICATE_WINDOW_MS, planIngest, type DedupeCandidate } from './dedupe'
-import { withinLookahead, withinRadius, type NormalizedEvent } from './normalize'
+import { withinLookahead, type NormalizedEvent } from './normalize'
 import { fetchIcsEvents } from './sources/ics'
 import { fetchSocrataEvents, SOCRATA_DATASETS } from './sources/socrata'
-import { fetchTicketmasterEvents } from './sources/ticketmaster'
 import { postgresAgentStore, type AgentEventRow, type AgentStore } from './store'
 import { summaryHash, type SummaryClient } from './summarize'
 
@@ -41,8 +39,7 @@ export type RunAgentCycleOptions = {
   socrataCrawlDelayMs?: number
 }
 
-// Where an event is. Ticketmaster events fall back to the place their search ran for.
-// iCal events fall back to the configured locality.
+// Where an event is. Socrata events fall back to King County. iCal events fall back to the configured locality.
 type Locality = { city: string; region: string | null; countryCode: string | null }
 
 // One event ready for duplicate checks. `event` is the source record that gets stored.
@@ -108,57 +105,23 @@ export async function runAgentCycle(options: RunAgentCycleOptions): Promise<Agen
   const { config, fetchImpl, now, llm } = options
   const store = options.store ?? postgresAgentStore
   const secrets = [
-    config.TICKETMASTER_API_KEY,
     config.ANTHROPIC_API_KEY,
     config.SOCRATA_KING_COUNTY_APP_TOKEN,
     config.SOCRATA_SEATTLE_APP_TOKEN,
   ]
-  const useTicketmaster = config.TICKETMASTER_API_KEY !== ''
   const icsUrls = config.ICS_SOURCE_URLS
   const useSocrata = config.SOCRATA_SOURCES_ENABLED
 
-  if (!useTicketmaster && icsUrls.length === 0 && !useSocrata) {
+  if (icsUrls.length === 0 && !useSocrata) {
     const result: AgentRunResult = { status: 'no_sources', eventsUpserted: 0, summariesWritten: 0, error: null }
     await store.recordRun({ startedAt: now, finishedAt: new Date(), ...result })
-    console.log('No event sources configured. Set SOCRATA_SOURCES_ENABLED=true, TICKETMASTER_API_KEY, or ICS_SOURCE_URLS.')
+    console.log('No event sources configured. Set SOCRATA_SOURCES_ENABLED=true or ICS_SOURCE_URLS.')
     return result
   }
 
   const failures: string[] = []
   const incoming: Candidate[] = []
   const to = new Date(now.getTime() + config.AGENT_LOOKAHEAD_DAYS * MS_PER_DAY)
-
-  if (useTicketmaster) {
-    // One search per place, centred on the place, at the regional radius so the regional and national
-    // tiers get events. Scope (local, regional, national) is set when the listing is read.
-    // An empty places table makes no request.
-    const places = await store.listPlaces()
-    for (const place of places) {
-      try {
-        const events = await fetchTicketmasterEvents({
-          apiKey: config.TICKETMASTER_API_KEY,
-          lat: place.latitude,
-          lng: place.longitude,
-          radiusKm: REGIONAL_RADIUS_KM,
-          from: now,
-          to,
-          fetchImpl,
-        })
-        const fallback = { city: place.name, region: place.region, countryCode: place.countryCode }
-        const center = { lat: place.latitude, lng: place.longitude }
-        for (const event of events) {
-          if (
-            withinRadius(event, center, REGIONAL_RADIUS_KM) &&
-            withinLookahead(event.startsAt, now, config.AGENT_LOOKAHEAD_DAYS)
-          ) {
-            incoming.push(toCandidate(event, fallback))
-          }
-        }
-      } catch (error) {
-        failures.push(`ticketmaster(${place.slug}): ${describeError(error, secrets)}`)
-      }
-    }
-  }
 
   if (useSocrata) {
     // The built-in open-data datasets. Each dataset fails on its own, and the other datasets still run.

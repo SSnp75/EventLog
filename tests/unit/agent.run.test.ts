@@ -5,7 +5,6 @@ import { summaryHash, type SummaryClient } from '@/agent/summarize'
 import type { AgentEventRow, AgentRunRecord, AgentStore, SummaryCandidate } from '@/agent/store'
 import type { Place } from '@/lib/places/place'
 import { parseConfig, type Config } from '@/lib/config'
-import { classifyScope } from '@/lib/location/scope'
 
 const NOW = new Date('2030-06-01T00:00:00Z')
 
@@ -60,60 +59,14 @@ const CHICAGO_PLACE: Place = {
   timeZone: 'America/Chicago',
 }
 
-// Routes by URL: the Ticketmaster host returns 500, the calendar feed works, the revalidate route accepts.
+// Routes by URL: the calendar feed works, the revalidate route accepts.
 function routedFetch() {
   return vi.fn(async (url: string | URL | Request) => {
     const href = String(url)
     if (href.includes('/api/revalidate')) {
       return new Response(null, { status: 204 })
     }
-    if (href.includes('ticketmaster.com')) {
-      return new Response('upstream error', { status: 500 })
-    }
     return new Response(ICS_FEED, { status: 200 })
-  })
-}
-
-// Discovery stand-in. Each event is placed at the search centre, so it always passes the radius check.
-// An event can set its own venue coordinates. Without them, the venue sits at the search centre.
-type DiscoveryEvent = { id: string; name: string; startsAt: string; venueName: string; latitude?: string; longitude?: string }
-
-function discoveryResponse(url: string, events: DiscoveryEvent[]): Response {
-  const [lat, lng] = (new URL(url).searchParams.get('latlong') ?? '').split(',')
-  const body = {
-    _embedded: {
-      events: events.map((event) => ({
-        id: event.id,
-        name: event.name,
-        dates: { start: { dateTime: event.startsAt } },
-        classifications: [{ segment: { name: 'Music' } }],
-        _embedded: {
-          venues: [
-            {
-              name: event.venueName,
-              location: { latitude: event.latitude ?? lat, longitude: event.longitude ?? lng },
-            },
-          ],
-        },
-      })),
-    },
-  }
-  return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
-}
-
-function discoveryFetch(
-  events: DiscoveryEvent[],
-  ics: string | null = null,
-) {
-  return vi.fn(async (url: string | URL | Request) => {
-    const href = String(url)
-    if (href.includes('/api/revalidate')) {
-      return new Response(null, { status: 204 })
-    }
-    if (href.includes('ticketmaster.com')) {
-      return discoveryResponse(href, events)
-    }
-    return new Response(ics ?? ICS_FEED, { status: 200 })
   })
 }
 
@@ -180,26 +133,29 @@ describe('runAgentCycle with no sources', () => {
 describe('runAgentCycle with a failing source', () => {
   it('marks the run partial and still upserts the other source', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const fetchImpl = routedFetch()
+    const socrata = socrataFetch({ 'ixih-h5vd': () => new Response('nope', { status: 500 }) })
+    const fetchImpl = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes('calendar.example.org') ? new Response(ICS_FEED, { status: 200 }) : socrata(url),
+    )
     const { store, upserted, runs } = memoryStore()
 
     const result = await runAgentCycle({
       config: configWith({
-        TICKETMASTER_API_KEY: 'tm-secret-key',
+        SOCRATA_SOURCES_ENABLED: 'true',
         ICS_SOURCE_URLS: 'https://calendar.example.org/feed.ics',
       }),
       fetchImpl: fetchImpl as unknown as typeof fetch,
       now: NOW,
       llm: null,
       store,
+      socrataCrawlDelayMs: 0,
     })
 
     expect(result.status).toBe('partial')
-    expect(upserted.map((row) => row.externalId)).toEqual(['ics:market@example.org'])
-    expect(upserted[0]?.city).toBe('San Francisco, CA')
+    expect(upserted.map((row) => row.externalId)).toContain('ics:market@example.org')
+    expect(upserted.some((row) => row.externalId.startsWith('socrata:ihej-kxp4:'))).toBe(true)
     expect(runs[0]?.status).toBe('partial')
-    expect(runs[0]?.error).toContain('ticketmaster')
-    expect(runs[0]?.error).not.toContain('tm-secret-key')
+    expect(runs[0]?.error).toBe('socrata(ixih-h5vd): HTTP 500')
   })
 })
 
@@ -472,113 +428,5 @@ describe('runAgentCycle with the Socrata datasets', () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-})
-
-describe('runAgentCycle with places', () => {
-  const tmOnly = { TICKETMASTER_API_KEY: 'tm-test-key' }
-  const jazz = {
-    id: 'TM-JAZZ',
-    name: 'Jazz Night at the Park',
-    startsAt: '2030-06-14T02:30:00Z',
-    venueName: 'Golden Gate Park Bandshell',
-  }
-
-  it('fetches Ticketmaster once per place, each with that place coordinates', async () => {
-    const fetchImpl = discoveryFetch([jazz])
-    const { store } = memoryStore()
-
-    await runAgentCycle({
-      config: configWith(tmOnly),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: NOW,
-      llm: null,
-      store,
-    })
-
-    const latlongs = fetchImpl.mock.calls
-      .map(([url]) => String(url))
-      .filter((href) => href.includes('ticketmaster.com'))
-      .map((href) => new URL(href).searchParams.get('latlong'))
-    expect(latlongs).toEqual(['37.7749,-122.4194', '41.8781,-87.6298'])
-  })
-
-  it('upserts an event returned by both places once', async () => {
-    const fetchImpl = discoveryFetch([jazz])
-    const { store, upserted } = memoryStore()
-
-    await runAgentCycle({
-      config: configWith(tmOnly),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: NOW,
-      llm: null,
-      store,
-    })
-
-    expect(upserted.filter((row) => row.externalId === 'ticketmaster:TM-JAZZ')).toHaveLength(1)
-  })
-
-  it('stores a cross-source duplicate once, with the other provider in alsoListedBy', async () => {
-    const ics = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'BEGIN:VEVENT',
-      'UID:jazz-park@example.org',
-      'DTSTAMP:20300101T000000Z',
-      'DTSTART:20300614T023000Z',
-      'SUMMARY:Jazz night at the park',
-      'LOCATION:Golden Gate Park Bandshell',
-      'END:VEVENT',
-      'END:VCALENDAR',
-    ].join('\r\n')
-    const fetchImpl = discoveryFetch([jazz], ics)
-    const { store, upserted } = memoryStore()
-
-    const result = await runAgentCycle({
-      config: configWith({ ...tmOnly, ICS_SOURCE_URLS: 'https://calendar.example.org/feed.ics' }),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: NOW,
-      llm: null,
-      store,
-    })
-
-    expect(result.status).toBe('ok')
-    expect(upserted).toHaveLength(1)
-    expect(upserted[0]?.provider).toBe('ticketmaster')
-    expect(upserted[0]?.alsoListedBy).toEqual(['ics'])
-  })
-
-  it('stores a Ticketmaster event about 100 km away and classifies it regional', async () => {
-    // 0.9 degrees of latitude is about 100 km north of the San Francisco place.
-    const northOfSf = { ...jazz, id: 'TM-NORTH', latitude: '38.6749', longitude: '-122.4194' }
-    const fetchImpl = discoveryFetch([northOfSf])
-    const { store, upserted } = memoryStore()
-    await runAgentCycle({
-      config: configWith(tmOnly),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: NOW,
-      llm: null,
-      store,
-    })
-    const row = upserted.find((stored) => stored.externalId === 'ticketmaster:TM-NORTH')
-    expect(row && classifyScope(row, SF_PLACE)).toBe('regional')
-  })
-
-  it('makes no Ticketmaster request when the places list is empty', async () => {
-    const fetchImpl = routedFetch()
-    const { store, runs } = memoryStore([], [])
-
-    const result = await runAgentCycle({
-      config: configWith(tmOnly),
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: NOW,
-      llm: null,
-      store,
-    })
-
-    const ticketmasterCalls = fetchImpl.mock.calls.filter(([url]) => String(url).includes('ticketmaster.com'))
-    expect(ticketmasterCalls).toHaveLength(0)
-    expect(result.status).toBe('ok')
-    expect(runs[0]?.error).toBeNull()
   })
 })

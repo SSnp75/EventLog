@@ -39,7 +39,7 @@ Items this first release leaves out or leaves unresolved. Each one says what is 
 12. **King County test rows dated 2028.** The brief mentions test rows dated 2028. A search of `tests/` and `src/`
     found no 2028 date. The King County fixtures in `tests/fixtures/socrata/` are dated 2030 and 2020. The brief's
     author should confirm which rows were meant.
-13. **Live API calls untested.** Ticketmaster, Socrata, and the Anthropic summary API were not called live, because
+13. **Live API calls untested.** The Socrata datasets and the Anthropic summary API were not called live, because
     no live keys are set for this release. Their code is tested against fixtures only. Test each source with its
     real key before relying on it.
 

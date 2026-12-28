@@ -42,7 +42,7 @@ export default function PrivacyPage() {
 
       <h2>Third parties</h2>
       <p>
-        Event listings come from public sources: Ticketmaster, the King County open-data portals, and any
+        Event listings come from public sources: the King County open-data portals, the Seattle open-data portal if the operator enables it, and any
         calendar feeds the operator configures. Those requests carry no personal information about you.
       </p>
       <p>

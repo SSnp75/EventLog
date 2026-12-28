@@ -44,7 +44,7 @@ To stop the database and keep its data, run `docker compose stop db`. To delete 
 
 ## Event agent
 
-`npm run agent:run` runs one ingest cycle and exits. Ticketmaster is searched once for each row in the `places` table, within 250 km (the regional radius in `src/lib/location/scope.ts`) of that place's centre, so one run makes one Ticketmaster call per place. The sources are three open-data datasets (two King County datasets on by default, and a Seattle dataset off by default), the Ticketmaster Discovery API, and the iCal feeds you list in `ICS_SOURCE_URLS`. iCal events skip the distance check and have no coordinates, so they are listed as local only, under the place whose name equals `EVENTLOG_LOCALITY_NAME`. They do not appear under other places. Each cycle keeps events that start within `AGENT_LOOKAHEAD_DAYS` and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
+`npm run agent:run` runs one ingest cycle and exits. The sources are three open-data datasets (two King County datasets on by default, and a Seattle dataset off by default) and the iCal feeds you list in `ICS_SOURCE_URLS`. iCal events skip the distance check and have no coordinates, so they are listed as local only, under the place whose name equals `EVENTLOG_LOCALITY_NAME`. They do not appear under other places. Each cycle keeps events that start within `AGENT_LOOKAHEAD_DAYS` and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
 
 The built-in sources are these three datasets. The two King County datasets are on by default. The Seattle dataset is off by default and runs only when `SOCRATA_SEATTLE_SOURCE_ENABLED=true`. Each one is read through its Socrata API (SODA JSON, no login), with one request per dataset per run.
 
@@ -59,16 +59,14 @@ The three datasets are stored as the `socrata` provider. Their times are Pacific
 
 Sources and summaries are off until you set their values in `.env`:
 
-- `TICKETMASTER_API_KEY`: Ticketmaster Discovery API (v2). Empty disables it. Keep it empty until you have read Ticketmaster's current terms. The code is ready, but the source is off by default.
 - `ICS_SOURCE_URLS`: comma-separated iCal feeds that you have confirmed you may use. Empty disables them. Use at most 5 URLs; a sixth fails the config check. Pick feeds whose terms allow automated reading, and check each feed's terms yourself. This project ships no feed URLs: the operator supplies 1 to 5 feed URLs, and should record each feed's terms link next to its URL.
 - `ANTHROPIC_API_KEY` and `SUMMARY_MODEL`: LLM summaries. An empty key disables them. A key without a model makes the config check fail.
 
-With every source off (`SOCRATA_SOURCES_ENABLED=false`, no Ticketmaster key, no iCal URL), the run exits 0 and records a `no_sources` row in `agent_runs`. Otherwise each run records one row with status `ok`, or `partial` when a source failed. A summary is generated only for an event that has none or whose title, start, venue, or category changed.
+With every source off (`SOCRATA_SOURCES_ENABLED=false`, no iCal URL), the run exits 0 and records a `no_sources` row in `agent_runs`. Otherwise each run records one row with status `ok`, or `partial` when a source failed. A summary is generated only for an event that has none or whose title, start, venue, or category changed.
 
 The listing and the event page show the stored summary when one exists. Listings sort by popularity: 2 x going + 1 x interested + 5 x source score, where the source score counts as 0 when the source gives none (iCal does not). Ties go to the earlier start, then to the smaller id. Views are not counted, because the app does not store them. On a place listing, scope (local, regional, national) comes before popularity.
 
-An event that appears in both sources is stored once. Two events are duplicates when their titles match after ignoring case, accents, and punctuation, their starts are within 30 minutes, and their venues match: either the venue names match, or both coordinates are within 0.3 km. The first event seen wins. Stored agent rows are seen first, then Ticketmaster events in place order, then the Socrata datasets in the order listed above, then iCal events. Two events from the same provider are duplicates by the same rule. Only the first is kept, and no `also_listed_by` entry is written for the other. A duplicate is not inserted. Its provider is added to the winner's `also_listed_by`. A duplicate never re-adds an event that an admin hid or removed.
-Ticketmaster stays off until its terms are read. Before enabling it, confirm its current terms for attribution and caching. The default Discovery quota is 5,000 calls per day, so a run with N places uses N calls.
+An event that appears in both sources is stored once. Two events are duplicates when their titles match after ignoring case, accents, and punctuation, their starts are within 30 minutes, and their venues match: either the venue names match, or both coordinates are within 0.3 km. The first event seen wins. Stored agent rows are seen first, then the Socrata datasets in the order listed above, then iCal events. Two events from the same provider are duplicates by the same rule. Only the first is kept, and no `also_listed_by` entry is written for the other. A duplicate is not inserted. Its provider is added to the winner's `also_listed_by`. A duplicate never re-adds an event that an admin hid or removed.
 
 Schedule the agent outside the app:
 
@@ -166,6 +164,6 @@ npm run start
 - [ ] Set `REVALIDATE_SECRET` to a long random value. The agent and the purge request need it.
 - [ ] Schedule `npm run agent:run` (see "Event agent").
 - [ ] Set `SUMMARY_MODEL` when `ANTHROPIC_API_KEY` is set.
-- [ ] Confirm the terms for Ticketmaster and for each `ICS_SOURCE_URLS` feed before production use.
+- [ ] Confirm the terms for each `ICS_SOURCE_URLS` feed before production use.
 - [ ] Read the Seattle portal terms, which could not be fetched, before setting `SOCRATA_SEATTLE_SOURCE_ENABLED=true`. The dataset license is `PUBLIC_DOMAIN`.
 - [ ] Check the locality values (`EVENTLOG_LOCALITY_*`, `EVENTLOG_RADIUS_KM`).

@@ -3,9 +3,9 @@ import { haversineKm, type LatLng } from '@/lib/geo/distance'
 
 export { haversineKm, type LatLng } from '@/lib/geo/distance'
 
-// One event as every source delivers it. `source` names the provider (ticketmaster, ics, or socrata).
+// One event as every source delivers it. `source` names the provider (ics or socrata).
 export type NormalizedEvent = {
-  source: 'ticketmaster' | 'ics' | 'socrata'
+  source: 'ics' | 'socrata'
   externalId: string
   title: string
   category: Category
@@ -22,18 +22,6 @@ export type NormalizedEvent = {
   imageUrl: string | null
   // Position-based score in (0, 1]. Null for sources that do not rank their events.
   sourceScore: number | null
-}
-const TICKETMASTER_SEGMENTS = new Map<string, Category>([
-  ['Music', 'music'],
-  ['Sports', 'sports'],
-  ['Arts & Theatre', 'arts'],
-  ['Film', 'arts'],
-  ['Miscellaneous', 'community'],
-  ['Family', 'family'],
-])
-// Ticketmaster segment name to our category. Unknown names become community.
-export function mapTicketmasterSegment(name: string | undefined): Category {
-  return TICKETMASTER_SEGMENTS.get(name ?? '') ?? 'community'
 }
 // An event with no coordinates is outside the radius.
 export function withinRadius(

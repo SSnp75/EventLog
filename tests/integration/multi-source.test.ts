@@ -23,7 +23,6 @@ const config = parseConfig({
   EVENTLOG_LOCALITY_LNG: '-122.4194',
   EVENTLOG_RADIUS_KM: '40',
   ICS_SOURCE_URLS: `${FEED_A},${FEED_B}`,
-  TICKETMASTER_API_KEY: '',
   SOCRATA_SOURCES_ENABLED: 'false',
 })
 

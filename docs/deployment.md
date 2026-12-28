@@ -52,7 +52,6 @@ Secret values are marked **secret**. Their values are never printed by the app.
 | `SOCRATA_SEATTLE_SOURCE_ENABLED` | `false` | Seattle special event permits. Keep `false` until its portal terms are confirmed. Needs `SOCRATA_SOURCES_ENABLED=true`. |
 | `SOCRATA_KING_COUNTY_APP_TOKEN` | empty | **Secret** (optional). Sent as `X-App-Token` to the King County portal. |
 | `SOCRATA_SEATTLE_APP_TOKEN` | empty | **Secret** (optional). Sent as `X-App-Token` to the Seattle portal. |
-| `TICKETMASTER_API_KEY` | empty | **Secret**. Empty disables Ticketmaster. Read Ticketmaster's current terms first. |
 | `ICS_SOURCE_URLS` | empty | Up to 5 iCal feed URLs that you have confirmed you may read. A sixth URL fails the config check. |
 | `ANTHROPIC_API_KEY` | empty | **Secret**. Empty disables LLM summaries. |
 | `SUMMARY_MODEL` | empty | Model ID. Required when `ANTHROPIC_API_KEY` is set. |
@@ -122,8 +121,11 @@ proxy_set_header Host $host;
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 ```
 
-If no proxy sets `X-Forwarded-For` or `X-Real-IP`, the app cannot see client addresses. Every visitor then shares
-one rate-limit bucket named `unknown`. Five signups in an hour would then block signups for every visitor.
+If the proxy sends neither header, the app cannot see client addresses, and every such request shares one rate-limit
+bucket named `unknown`. Five signups in an hour would then block signups for every visitor.
+If no proxy overwrites these headers at all, the app trusts the `X-Forwarded-For` value that the client sends. A client
+can then pick its own bucket by sending a new value on each request, which bypasses the per-IP limits. The per-account
+limits still apply: login per normalized email, and reactions per user.
 
 If a CDN sits in front of the proxy, make sure the CDN also appends the client address. Otherwise the app sees the
 CDN's address as every client.
