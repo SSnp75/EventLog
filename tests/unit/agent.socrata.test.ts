@@ -95,6 +95,34 @@ describe('fetchSocrataEvents King County rows', () => {
   })
 })
 
+describe('fetchSocrataEvents King County test rows', () => {
+  const mockRow = (event_name: string) => ({
+    start_time: '2030-06-14T10:00:00.000',
+    end_time: '2030-06-14T11:00:00.000',
+    event_name,
+    location_name: 'Mock Hall',
+    url: 'https://example.org/mock',
+  })
+
+  it('skips a "Hello World" test row and keeps a normal row', async () => {
+    const body = JSON.stringify([mockRow('Hello World'), mockRow('Mock Community Picnic')])
+    const events = await fetchSocrataEvents(fetchOptions(publicEvents, stubFetch(body)))
+    expect(events.map((event) => event.title)).toEqual(['Mock Community Picnic'])
+  })
+
+  it('keeps a row whose title only contains the test title', async () => {
+    const body = JSON.stringify([mockRow('Hello World Festival')])
+    const events = await fetchSocrataEvents(fetchOptions(publicEvents, stubFetch(body)))
+    expect(events.map((event) => event.title)).toEqual(['Hello World Festival'])
+  })
+
+  it('does not apply the title list to the DCHS calendar', async () => {
+    const body = JSON.stringify([mockRow('Hello World')])
+    const events = await fetchSocrataEvents(fetchOptions(dchsCalendar, stubFetch(body)))
+    expect(events.map((event) => event.title)).toEqual(['Hello World'])
+  })
+})
+
 describe('fetchSocrataEvents permit rows', () => {
   it('labels a permit as a permit application and uses the permit number as the id', async () => {
     const events = await fetchSocrataEvents(fetchOptions(permits, stubFetch(fixture('seattle-special-event-permits.json'))))
