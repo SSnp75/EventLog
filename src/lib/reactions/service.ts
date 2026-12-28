@@ -1,13 +1,9 @@
 import { requireUser } from '@/lib/auth/guards'
 import type { User } from '@/lib/auth/types'
+import { EventNotFoundError } from '@/lib/events/errors'
 import type { Reaction } from '@/lib/ranking/ranking'
 
-export class EventNotFoundError extends Error {
-  constructor() {
-    super('This event is not available.')
-    this.name = 'EventNotFoundError'
-  }
-}
+export { EventNotFoundError }
 
 export type ReactionCounts = { goingCount: number; interestedCount: number }
 

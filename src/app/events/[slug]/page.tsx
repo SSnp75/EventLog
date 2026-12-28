@@ -7,6 +7,7 @@ import { getPublishedEventBySlug } from '@/lib/events/public'
 import { buildEventJsonLd, serializeJsonLd } from '@/lib/seo/event-jsonld'
 import { buildEventMetadata } from '@/lib/seo/metadata'
 import { ReactionBar } from '@/components/ReactionBar'
+import { OwnerControls } from '@/components/OwnerControls'
 import { ReportButton } from '@/components/ReportButton'
 
 export const revalidate = 300
@@ -81,6 +82,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
           </p>
         )}
       </article>
+      <OwnerControls eventId={event.id} slug={event.slug} />
       <ReactionBar
         eventId={event.id}
         eventPath={`/events/${event.slug}`}
