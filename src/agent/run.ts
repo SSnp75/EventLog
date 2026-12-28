@@ -159,7 +159,8 @@ export async function runAgentCycle(options: RunAgentCycleOptions): Promise<Agen
     // The built-in open-data datasets. Each dataset fails on its own, and the other datasets still run.
     // The request window is padded by a day on each side. The exact window is applied after the rows are mapped.
     const fallback = { city: SOCRATA_CITY, region: SOCRATA_REGION, countryCode: SOCRATA_COUNTRY_CODE }
-    for (const dataset of SOCRATA_DATASETS) {
+    const datasets = SOCRATA_DATASETS.filter((item) => item.optInSetting === null || config[item.optInSetting])
+    for (const dataset of datasets) {
       try {
         const events = await fetchSocrataEvents({
           dataset,

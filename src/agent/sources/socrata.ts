@@ -19,6 +19,9 @@ export type SocrataDataset = {
   pageUrl: string
   // Name of the config field that holds this portal's app token.
   tokenSetting: 'SOCRATA_KING_COUNTY_APP_TOKEN' | 'SOCRATA_SEATTLE_APP_TOKEN'
+  // Config flag that must be true for this dataset to run. Null means the dataset runs whenever
+  // SOCRATA_SOURCES_ENABLED is true.
+  optInSetting: 'SOCRATA_SEATTLE_SOURCE_ENABLED' | null
   // Column used for the start filter in $where.
   startColumn: string
   // Maps one raw row. Returns null for a row that cannot be stored.
@@ -162,13 +165,15 @@ function permitEvent(dataset: SocrataDataset, raw: unknown): NormalizedEvent | n
   }
 }
 
-// The three datasets the agent reads by default. Each is listed as public domain on its dataset page.
+// The three datasets. Each is listed as public domain on its dataset page. The Seattle dataset runs only when
+// SOCRATA_SEATTLE_SOURCE_ENABLED is true.
 const KING_COUNTY_PUBLIC_EVENTS: SocrataDataset = {
   key: 'ixih-h5vd',
   label: 'King County public events',
   host: 'data.kingcounty.gov',
   pageUrl: 'https://data.kingcounty.gov/County-Operations/public-events/ixih-h5vd',
   tokenSetting: 'SOCRATA_KING_COUNTY_APP_TOKEN',
+  optInSetting: null,
   startColumn: 'start_time',
   toEvent: (raw) => kingCountyEvent(KING_COUNTY_PUBLIC_EVENTS, raw),
 }
@@ -179,6 +184,7 @@ const KING_COUNTY_DCHS_CALENDAR: SocrataDataset = {
   host: 'data.kingcounty.gov',
   pageUrl: 'https://data.kingcounty.gov/County-Operations/DCHS-main-calendar/ihej-kxp4',
   tokenSetting: 'SOCRATA_KING_COUNTY_APP_TOKEN',
+  optInSetting: null,
   startColumn: 'start_time',
   toEvent: (raw) => kingCountyEvent(KING_COUNTY_DCHS_CALENDAR, raw),
 }
@@ -189,6 +195,8 @@ const SEATTLE_SPECIAL_EVENT_PERMITS: SocrataDataset = {
   host: 'data.seattle.gov',
   pageUrl: 'https://data.seattle.gov/Community-and-Culture/Special-Events-Permits/dm95-f8w5',
   tokenSetting: 'SOCRATA_SEATTLE_APP_TOKEN',
+  // Off by default. Its portal terms are not yet read (see README).
+  optInSetting: 'SOCRATA_SEATTLE_SOURCE_ENABLED',
   startColumn: 'event_start_date',
   toEvent: (raw) => permitEvent(SEATTLE_SPECIAL_EVENT_PERMITS, raw),
 }

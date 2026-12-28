@@ -361,12 +361,30 @@ function socrataFetch(overrides: Record<string, () => Response> = {}) {
 
 describe('runAgentCycle with the Socrata datasets', () => {
   const socrataOn = { SOCRATA_SOURCES_ENABLED: 'true' }
+  const seattleOn = { ...socrataOn, SOCRATA_SEATTLE_SOURCE_ENABLED: 'true' }
+
+  it('skips the Seattle permit dataset by default and stores only the King County rows', async () => {
+    const fetchImpl = socrataFetch()
+    const { store, upserted, runs } = memoryStore()
+    const result = await runAgentCycle({
+      config: configWith(socrataOn),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+    expect(result.status).toBe('ok')
+    expect(runs[0]?.status).toBe('ok')
+    expect(upserted.some((row) => row.externalId.startsWith('socrata:dm95-f8w5:'))).toBe(false)
+    expect(upserted.some((row) => row.title.includes('permit'))).toBe(false)
+    expect(upserted.some((row) => row.title === 'Fixture Library Story Hour')).toBe(true)
+  })
 
   it('stores the shared King County event once, with the first dataset kept, and the permit as a permit application', async () => {
     const fetchImpl = socrataFetch()
     const { store, upserted, runs } = memoryStore()
     const result = await runAgentCycle({
-      config: configWith(socrataOn),
+      config: configWith(seattleOn),
       fetchImpl: fetchImpl as unknown as typeof fetch,
       now: NOW,
       llm: null,
@@ -391,7 +409,7 @@ describe('runAgentCycle with the Socrata datasets', () => {
     const fetchImpl = socrataFetch({ 'dm95-f8w5': () => new Response('nope', { status: 500 }) })
     const { store, upserted, runs } = memoryStore()
     const result = await runAgentCycle({
-      config: configWith(socrataOn),
+      config: configWith(seattleOn),
       fetchImpl: fetchImpl as unknown as typeof fetch,
       now: NOW,
       llm: null,

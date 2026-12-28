@@ -98,6 +98,13 @@ describe('parseConfig', () => {
     expect(parseConfig({ ...validEnv, SOCRATA_SOURCES_ENABLED: 'false' }).SOCRATA_SOURCES_ENABLED).toBe(false)
     expect(() => parseConfig({ ...validEnv, SOCRATA_SOURCES_ENABLED: 'yes' })).toThrow(/SOCRATA_SOURCES_ENABLED/)
   })
+  it('leaves the Seattle permit dataset off unless SOCRATA_SEATTLE_SOURCE_ENABLED is true', () => {
+    expect(parseConfig(validEnv).SOCRATA_SEATTLE_SOURCE_ENABLED).toBe(false)
+    expect(parseConfig({ ...validEnv, SOCRATA_SEATTLE_SOURCE_ENABLED: 'true' }).SOCRATA_SEATTLE_SOURCE_ENABLED).toBe(true)
+    expect(() => parseConfig({ ...validEnv, SOCRATA_SEATTLE_SOURCE_ENABLED: 'yes' })).toThrow(
+      /SOCRATA_SEATTLE_SOURCE_ENABLED/,
+    )
+  })
   it('rejects an unknown time zone', () => {
     expect(() =>
       parseConfig({ ...validEnv, EVENTLOG_LOCALITY_TIMEZONE: 'Mars/Olympus' }),
