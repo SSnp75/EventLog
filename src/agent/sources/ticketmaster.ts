@@ -16,6 +16,9 @@ export type FetchTicketmasterOptions = {
 const venueSchema = z.object({
   name: z.string().optional(),
   address: z.object({ line1: z.string().optional() }).optional(),
+  city: z.object({ name: z.string().optional() }).optional(),
+  state: z.object({ stateCode: z.string().optional() }).optional(),
+  country: z.object({ countryCode: z.string().optional() }).optional(),
   location: z.object({ latitude: z.string(), longitude: z.string() }).optional(),
 })
 // Only the fields we store. Anything else in the response is ignored. Description text is not kept.
@@ -54,7 +57,7 @@ function parseCoordinate(value: string | undefined): number | null {
   const number = Number(value)
   return Number.isFinite(number) ? number : null
 }
-function mapEvent(raw: z.infer<typeof eventSchema>): NormalizedEvent | null {
+function mapEvent(raw: z.infer<typeof eventSchema>, sourceScore: number): NormalizedEvent | null {
   const startsAt = parseDate(raw.dates.start.dateTime)
   if (!startsAt) {
     // Events with only a local date and no time are skipped: the time zone is not known here.
@@ -71,10 +74,14 @@ function mapEvent(raw: z.infer<typeof eventSchema>): NormalizedEvent | null {
     endsAt: parseDate(raw.dates.end?.dateTime),
     venueName: venue?.name ?? null,
     address: venue?.address?.line1 ?? null,
+    city: venue?.city?.name ?? null,
+    region: venue?.state?.stateCode ?? null,
+    countryCode: venue?.country?.countryCode ?? null,
     latitude: parseCoordinate(venue?.location?.latitude),
     longitude: parseCoordinate(venue?.location?.longitude),
     sourceUrl: raw.url ?? null,
     imageUrl: largestImage?.url ?? null,
+    sourceScore,
   }
 }
 // Throws on a non-2xx response. The error names only the status, never the URL, which carries the API key.
@@ -98,13 +105,16 @@ export async function fetchTicketmasterEvents(options: FetchTicketmasterOptions)
     throw new Error(`Ticketmaster request failed with HTTP ${response.status}`)
   }
   const body = responseSchema.parse(await response.json())
+  const items = body._embedded?.events ?? []
   const events: NormalizedEvent[] = []
-  for (const item of body._embedded?.events ?? []) {
+  for (const [index, item] of items.entries()) {
+    // The first event scores 1 and the last scores 1 / n. Skipped events still count toward n.
+    const sourceScore = (items.length - index) / items.length
     const parsed = eventSchema.safeParse(item)
     if (!parsed.success) {
       continue
     }
-    const mapped = mapEvent(parsed.data)
+    const mapped = mapEvent(parsed.data, sourceScore)
     if (mapped) {
       events.push(mapped)
     }

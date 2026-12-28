@@ -52,6 +52,12 @@ const envSchema = z
     EVENTLOG_LOCALITY_LAT: numberInRange(-90, 90),
     EVENTLOG_LOCALITY_LNG: numberInRange(-180, 180),
     EVENTLOG_RADIUS_KM: numberInRange(0.1, 1000),
+    EVENTLOG_LOCALITY_COUNTRY_CODE: z
+      .string()
+      .trim()
+      .regex(/^[A-Z]{2}$/, 'must be a two-letter country code')
+      .default('US'),
+    EVENTLOG_DEFAULT_PLACE: z.string().trim().min(1).default('san-francisco-ca'),
 
     ADMIN_EMAILS: commaList
       .transform((items) => items.map((item) => item.toLowerCase()))

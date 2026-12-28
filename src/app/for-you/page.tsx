@@ -3,8 +3,13 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getConfig } from '@/lib/config'
 import { formatCategory, formatEventRange } from '@/lib/events/format'
-import { loadFeedCandidates, loadUserSignals } from '@/lib/feed'
-import { rankForUser } from '@/lib/ranking/ranking'
+import { loadUserSignals } from '@/lib/feed'
+import { loadPlaceCandidates } from '@/lib/location/candidates'
+import { rankForPlace } from '@/lib/location/scope'
+import { SCOPE_LABELS } from '@/lib/listing'
+import { getPlaces } from '@/lib/places/cached'
+import { resolveDefaultPlace } from '@/lib/places/place'
+import { getHomePlace } from '@/lib/places/store'
 
 const FEED_SIZE = 50
 
@@ -15,14 +20,28 @@ export default async function ForYouPage() {
     redirect('/login?next=/for-you')
   }
   const now = new Date()
-  const [candidates, signals] = await Promise.all([loadFeedCandidates(now), loadUserSignals(user.id)])
-  const events = rankForUser(candidates, signals, now).slice(0, FEED_SIZE)
-  const { EVENTLOG_LOCALITY_NAME: localityName, EVENTLOG_LOCALITY_TIMEZONE: timeZone } = getConfig()
+  const [homePlace, places, signals] = await Promise.all([
+    getHomePlace(user.id),
+    getPlaces(),
+    loadUserSignals(user.id),
+  ])
+  const place = homePlace ?? resolveDefaultPlace(places, getConfig().EVENTLOG_DEFAULT_PLACE)
+  if (!place) {
+    redirect('/')
+  }
+  const candidates = await loadPlaceCandidates(place, now, '')
+  const events = rankForPlace(candidates, place, signals, now).slice(0, FEED_SIZE)
   const personalized = signals.interests.length > 0 || signals.reactions.length > 0
 
   return (
     <main>
-      <h1>For you in {localityName}</h1>
+      <h1>For you in {place.name}</h1>
+      {!homePlace && (
+        <p>
+          Showing the default place. <Link href="/settings/location">Set your home place</Link> to see
+          events near you.
+        </p>
+      )}
       {!personalized && (
         <p>
           Choose interests or react to events to tune this feed. Until then it shows the most popular
@@ -38,6 +57,7 @@ export default async function ForYouPage() {
           {events.map((event) => (
             <li key={event.id}>
               <article>
+                <p>{SCOPE_LABELS[event.scope]}</p>
                 <h2>
                   <Link href={`/events/${event.slug}`}>{event.title}</Link>
                 </h2>
@@ -45,7 +65,7 @@ export default async function ForYouPage() {
                   {formatEventRange(
                     event.startsAt.toISOString(),
                     event.endsAt ? event.endsAt.toISOString() : null,
-                    timeZone,
+                    place.timeZone,
                   )}
                 </p>
                 {event.venueName && <p>{event.venueName}</p>}

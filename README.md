@@ -38,13 +38,13 @@ Open http://localhost:3000. Edit `.env` if you need different values. Never comm
 
 ## Database
 
-Postgres runs in `docker-compose.yml` as service `db` (image `postgres:16`, port 5432, named volume `eventlog-db`). Migrations are plain SQL files in `src/db/migrations`, applied in filename order and recorded in the `schema_migrations` table. `0001_init.sql` creates every table.
+Postgres runs in `docker-compose.yml` as service `db` (image `postgres:16`, port 5432, named volume `eventlog-db`). Migrations are plain SQL files in `src/db/migrations`, applied in filename order and recorded in the `schema_migrations` table. `0001_init.sql` creates every table. `0002_places_and_scope.sql` adds the `places` table with six US metro seeds (San Francisco, Los Angeles, New York, Chicago, Austin, Seattle), the `user_home_places` table, and the nullable event columns `region`, `country_code`, `provider`, `source_score`, and `also_listed_by`. It backfills `country_code` to `US` for existing rows, assuming the existing site is US-based.
 
 To stop the database and keep its data, run `docker compose stop db`. To delete the data, run `docker compose down -v`.
 
 ## Event agent
 
-`npm run agent:run` runs one ingest cycle and exits. Each cycle fetches the configured sources, keeps events that start within `AGENT_LOOKAHEAD_DAYS` and (for Ticketmaster) within `EVENTLOG_RADIUS_KM`, and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
+`npm run agent:run` runs one ingest cycle and exits. Ticketmaster is searched once for each row in the `places` table, within 250 km (the regional radius in `src/lib/location/scope.ts`) of that place's centre, so one run makes one Ticketmaster call per place. The two sources are the Ticketmaster Discovery API and the iCal feeds you list in `ICS_SOURCE_URLS`. iCal events skip the distance check and have no coordinates, so they are listed as local only, under the place whose name equals `EVENTLOG_LOCALITY_NAME`. They do not appear under other places. Each cycle keeps events that start within `AGENT_LOOKAHEAD_DAYS` and upserts them by source and external id. An event's status (hidden or removed) is never changed by the agent.
 
 Sources and summaries are off until you set their values in `.env`:
 
@@ -54,7 +54,8 @@ Sources and summaries are off until you set their values in `.env`:
 
 With no source set, the run exits 0 and records a `no_sources` row in `agent_runs`. Otherwise each run records one row with status `ok`, or `partial` when a source failed. A summary is generated only for an event that has none or whose title, start, venue, or category changed.
 
-Before production use, confirm Ticketmaster's current terms for attribution and caching. The default Discovery quota is 5,000 calls per day.
+An event that appears in both sources is stored once. Two events are duplicates when their titles match after ignoring case, accents, and punctuation, their starts are within 30 minutes, and their venues match: either the venue names match, or both coordinates are within 0.3 km. The first event seen wins. Stored agent rows are seen first, then Ticketmaster events in place order, then iCal events. A duplicate is not inserted. Its provider is added to the winner's `also_listed_by`. A duplicate never re-adds an event that an admin hid or removed.
+Before production use, confirm Ticketmaster's current terms for attribution and caching. The default Discovery quota is 5,000 calls per day, so a run with N places uses N calls.
 
 Schedule the agent outside the app:
 
@@ -69,6 +70,15 @@ schtasks /Create /SC HOURLY /MO 6 /TN EventLogAgent /TR "cmd /c cd /d c:\Project
 ```
 
 Set `APP_BASE_URL` and `REVALIDATE_SECRET` so the agent can purge the listing cache after each run. Without them, new events appear after the 60-second listing window.
+
+## Location
+
+The home page lists events near one place. Choose a place with the picker on `/` (`/?place=<slug>`, for example `/?place=chicago-il`). The picker is a plain form, so it works with JavaScript off. A default place is used when no place is chosen; set it with `EVENTLOG_DEFAULT_PLACE` (default `san-francisco-ca`).
+
+- "Use my location" is optional. It asks the browser for a position only after you click it, picks the nearest place, and opens `/?place=<slug>`. The coordinates stay in the browser and are never sent to the server.
+- Events are grouped by scope relative to the place: local within 25 km, regional within 250 km, national beyond that. Only events in the place's country are shown. An event without coordinates is local when its city equals the place name. Within each scope, events are ordered by popularity, then by start time.
+- Signed-in users save a home place at `/settings/location`. `/for-you` uses it, with the user's interests and reactions. Without a home place, `/for-you` uses the default place and links to the settings page.
+- Each place view reads at most 2,000 upcoming events. Events beyond that cap, sorted by start time, are not shown.
 
 ## Moderation and admin
 
@@ -114,11 +124,12 @@ npm run start
 | Route | Origin cache (Next) | Cache-Control sent | How it refreshes |
 | --- | --- | --- | --- |
 | `/` (listing, without `q` or `page`) | Renders per request, because it reads the query string. The listing query result is cached for 60 seconds. | `public, s-maxage=60` (set in `next.config.ts`) | Origin query cache expires after 60 seconds, or on an `events:list` purge. A CDN keeps its copy up to 60 seconds more, and an `events:list` purge does not reach it |
+| `/?place=<slug>` (without `q` or `page`) | Renders per request. The place listing is cached for 60 seconds, per place and page. | `public, s-maxage=60` (set in `next.config.ts`; each place has its own CDN entry) | Origin query cache expires after 60 seconds, or on an `events:list` purge. The place list in the picker is cached for 3600 seconds under its own tag, `places:list`, which the agent does not purge |
 | `/?q=...` and `/?page=...` (search and pagination) | Renders per request, with the same 60-second query cache. | `private, no-cache, no-store, max-age=0, must-revalidate` | Query cache expires after 60 seconds, or on an `events:list` purge |
 | `/events/[slug]` | Incremental static regeneration, 300 seconds. Each slug renders on its first request. | `s-maxage=300, stale-while-revalidate=31535700` | 300 seconds, or an `events:list` purge |
 | `/sitemap.xml` | Renders on request (not prerendered at build). The event list is cached for 3600 seconds. | `public, max-age=0, must-revalidate` (no `s-maxage`, so a CDN asks the origin on each request) | 3600 seconds (an `events:list` purge does not reach it) |
 | `/robots.txt` | Prerendered at build | `public, max-age=0, must-revalidate` | Rebuild |
-| `/for-you`, `/settings/interests`, `/events/new`, `/admin/*`, `/login`, `/signup`, `/api/me` | Never cached | `private, no-cache, no-store, max-age=0, must-revalidate` | Not applicable |
+| `/for-you`, `/settings/interests`, `/settings/location`, `/events/new`, `/admin/*`, `/login`, `/signup`, `/api/me` | Never cached | `private, no-cache, no-store, max-age=0, must-revalidate` | Not applicable |
 
 - Creating an event, reporting, hiding, or restoring calls `updateTag('events:list')` in the web app. Listing and event pages then show the change on the next request.
 - Reacting does not purge the cache. The acting user sees their new counts at once, from the action's response. Other visitors see new counts on the listing within 60 seconds at the origin (plus the CDN window, see Deployment), and on an event page within 300 seconds.
@@ -129,6 +140,7 @@ npm run start
 ## Scaling
 
 - The design estimate is 1,000,000 visitors and about 10 million page views a month, which is about 40 requests a second at peak. Most of those are event pages, which a CDN can serve from its cache. This estimate was not load tested.
+- A place view ranks at most 2,000 upcoming events in memory (`PLACE_CANDIDATE_LIMIT` in `src/lib/location/candidates.ts`). Events beyond the cap, sorted by start time, do not appear in that place. Raise the cap only after measuring the cost.
 - One origin with a CDN in front is enough for that estimate. Each Node process keeps its own cache. `revalidateTag` and `updateTag` clear only the process that receives the call, so running several origins needs a shared cache handler. That is not built yet.
 - Reaction counts on other visitors' pages lag by the cache windows, and the app does not purge them per reaction. A targeted per-event purge needs a per-event cache tag on the listing and event page, or the counts moved out of the cached pages. Neither is built yet.
 

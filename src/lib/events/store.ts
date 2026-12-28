@@ -1,4 +1,5 @@
 import { getSql } from '@/db/client'
+import { getConfig } from '@/lib/config'
 import type { EventsStore } from './service'
 
 export type PublishedEvent = {
@@ -87,12 +88,13 @@ export const postgresEventsStore: EventsStore = {
     const [inserted] = await getSql()<{ slug: string }[]>`
       INSERT INTO events (
         slug, title, description, category, starts_at, ends_at, venue_name, address,
-        city, source_url, image_url, source, author_id, status
+        city, source_url, image_url, source, author_id, status, country_code
       )
       VALUES (
         ${row.slug}, ${row.title}, ${row.description}, ${row.category}, ${row.startsAt},
         ${row.endsAt}, ${row.venueName}, ${row.address}, ${row.city}, ${row.sourceUrl},
-        ${row.imageUrl}, ${row.source}, ${row.authorId}, ${row.status}
+        ${row.imageUrl}, ${row.source}, ${row.authorId}, ${row.status},
+        ${getConfig().EVENTLOG_LOCALITY_COUNTRY_CODE}
       )
       RETURNING slug
     `
