@@ -17,6 +17,8 @@ const BASE_ENV: Record<string, string> = {
   EVENTLOG_LOCALITY_LAT: '37.7749',
   EVENTLOG_LOCALITY_LNG: '-122.4194',
   EVENTLOG_RADIUS_KM: '40',
+  // Off in these tests so no run reads a live open-data host. The Socrata block turns it on.
+  SOCRATA_SOURCES_ENABLED: 'false',
 }
 
 function configWith(extra: Record<string, string>): Config {
@@ -328,6 +330,96 @@ describe('runAgentCycle with two iCal feeds', () => {
       'ics:piano-b-2030-06-21@fixture.example',
     ])
     expect(result.status).toBe('ok')
+  })
+})
+
+// Serves the three Socrata fixtures by dataset id. An override replaces one dataset's response.
+const SOCRATA_FIXTURES: Record<string, string> = {
+  'ixih-h5vd': 'king-county-public-events.json',
+  'ihej-kxp4': 'king-county-dchs-calendar.json',
+  'dm95-f8w5': 'seattle-special-event-permits.json',
+}
+
+function socrataFetch(overrides: Record<string, () => Response> = {}) {
+  return vi.fn(async (url: string | URL | Request) => {
+    const href = String(url)
+    if (href.includes('/api/revalidate')) {
+      return new Response(null, { status: 204 })
+    }
+    const key = Object.keys(SOCRATA_FIXTURES).find((id) => href.includes(`/resource/${id}.json`))
+    if (key === undefined) {
+      return new Response('not found', { status: 404 })
+    }
+    const override = overrides[key]
+    if (override) {
+      return override()
+    }
+    const body = readFileSync(new URL(`../fixtures/socrata/${SOCRATA_FIXTURES[key]}`, import.meta.url), 'utf8')
+    return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+}
+
+describe('runAgentCycle with the Socrata datasets', () => {
+  const socrataOn = { SOCRATA_SOURCES_ENABLED: 'true' }
+
+  it('stores the shared King County event once, with the first dataset kept, and the permit as a permit application', async () => {
+    const fetchImpl = socrataFetch()
+    const { store, upserted, runs } = memoryStore()
+    const result = await runAgentCycle({
+      config: configWith(socrataOn),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+    expect(result.status).toBe('ok')
+    expect(runs[0]?.status).toBe('ok')
+    expect(upserted.map((row) => row.title).sort()).toEqual([
+      'Fixture Family Resource Fair',
+      'Fixture Library Story Hour',
+      'Fixture Outdoor Concert',
+      'Fixture Street Fair (permit application)',
+    ])
+    const storyHour = upserted.find((row) => row.title === 'Fixture Library Story Hour')
+    expect(storyHour).toMatchObject({ provider: 'socrata', city: 'King County, WA', region: 'WA' })
+    expect(storyHour?.externalId).toMatch(/^socrata:ixih-h5vd:/)
+    expect(upserted.find((row) => row.title.includes('permit'))?.externalId).toBe('socrata:dm95-f8w5:F30JN001')
+  })
+
+  it('marks the run partial when one dataset fails and still stores the others', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fetchImpl = socrataFetch({ 'dm95-f8w5': () => new Response('nope', { status: 500 }) })
+    const { store, upserted, runs } = memoryStore()
+    const result = await runAgentCycle({
+      config: configWith(socrataOn),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+    expect(result.status).toBe('partial')
+    expect(runs[0]?.error).toBe('socrata(dm95-f8w5): HTTP 500')
+    expect(upserted.map((row) => row.title)).toContain('Fixture Library Story Hour')
+    expect(upserted.some((row) => row.title.includes('permit'))).toBe(false)
+  })
+
+  it('keeps the app token out of the recorded run error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fetchImpl = socrataFetch({
+      'ixih-h5vd': () => {
+        throw new Error('connection reset while using kc-secret-token')
+      },
+    })
+    const { store, runs } = memoryStore()
+    await runAgentCycle({
+      config: configWith({ ...socrataOn, SOCRATA_KING_COUNTY_APP_TOKEN: 'kc-secret-token' }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: NOW,
+      llm: null,
+      store,
+    })
+    expect(runs[0]?.error).toContain('socrata(ixih-h5vd)')
+    expect(runs[0]?.error).not.toContain('kc-secret-token')
   })
 })
 
