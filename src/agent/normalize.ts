@@ -3,9 +3,9 @@ import { haversineKm, type LatLng } from '@/lib/geo/distance'
 
 export { haversineKm, type LatLng } from '@/lib/geo/distance'
 
-// One event as every source delivers it. `source` names the provider (ticketmaster or ics).
+// One event as every source delivers it. `source` names the provider (ticketmaster, ics, or socrata).
 export type NormalizedEvent = {
-  source: 'ticketmaster' | 'ics'
+  source: 'ticketmaster' | 'ics' | 'socrata'
   externalId: string
   title: string
   category: Category

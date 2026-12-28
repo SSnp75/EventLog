@@ -111,7 +111,7 @@ export const postgresAgentStore: AgentStore = {
         venue_name: string | null
         latitude: number | null
         longitude: number | null
-        provider: 'ticketmaster' | 'ics'
+        provider: 'ticketmaster' | 'ics' | 'socrata'
       }[]
     >`
       SELECT id, external_id, title, starts_at, venue_name, latitude, longitude, provider

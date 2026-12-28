@@ -1,0 +1,33 @@
+[
+  {
+    "start_time": "2030-06-14T10:00:00.000",
+    "end_time": "2030-06-14T11:00:00.000",
+    "event_name": "Fixture Library Story Hour",
+    "event_description_details": "<p>Fixture description, not kept by the agent.</p>",
+    "location_name": "Fixture Central Library",
+    "location": { "type": "Point", "coordinates": [-122.3321, 47.6062] },
+    "url": "https://example.org/fixture/story-hour",
+    "host_contact_department": "Fixture Dept",
+    "feed_keyword_s": "fixture",
+    "events": false,
+    "parks": false
+  },
+  {
+    "start_time": "2030-06-15T18:30:00.000",
+    "end_time": "2030-06-15T21:00:00.000",
+    "event_name": "Fixture Outdoor Concert",
+    "location_name": "",
+    "location": { "type": "Point", "coordinates": [-122.3493, 47.6205] },
+    "parks": true
+  },
+  {
+    "start_time": "2020-01-10T10:00:00.000",
+    "end_time": "2020-01-10T11:00:00.000",
+    "event_name": "Fixture Past Event",
+    "location_name": "Fixture Hall"
+  },
+  {
+    "start_time": "2030-06-16T09:00:00.000",
+    "location_name": "Fixture Hall"
+  }
+]
