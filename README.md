@@ -36,6 +36,10 @@ Open http://localhost:3000. Edit `.env` if you need different values. Never comm
 | `npm run agent:run` | Run one ingest cycle of the event agent, then exit. |
 | `npm run event:remove -- <slug>` | Mark one event as removed from the command line. |
 
+## Continuous integration
+
+The workflow is `.github/workflows/ci.yml`. It runs on every pull request and on every push to `main`. It runs lint, typecheck, unit tests, migrations, integration tests, and the production build against a Postgres 16 service container. The container uses placeholder credentials that exist only in the workflow file, so no repository secrets are needed. The job uses Node 24.
+
 ## Database
 
 Postgres runs in `docker-compose.yml` as service `db` (image `postgres:16`, port 5432, named volume `eventlog-db`). Migrations are plain SQL files in `src/db/migrations`, applied in filename order and recorded in the `schema_migrations` table. `0001_init.sql` creates every table. `0002_places_and_scope.sql` adds the `places` table with six US metro seeds (San Francisco, Los Angeles, New York, Chicago, Austin, Seattle), the `user_home_places` table, and the nullable event columns `region`, `country_code`, `provider`, `source_score`, and `also_listed_by`. It backfills `country_code` to `US` for existing rows, assuming the existing site is US-based.
