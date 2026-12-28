@@ -7,7 +7,7 @@ import type { ExistingAgentEvent } from './dedupe'
 export type AgentEventRow = {
   // Stored as "<provider>:<id>", for example "ticketmaster:Z7r9jZ1A7abc". The upsert key is (source, external_id).
   externalId: string
-  provider: 'ticketmaster' | 'ics'
+  provider: 'ticketmaster' | 'ics' | 'socrata'
   slug: string
   title: string
   category: Category

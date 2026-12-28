@@ -45,6 +45,15 @@ async function eventRow(label: string) {
 }
 
 describe('agent upsert', () => {
+  it('stores a socrata provider row', async () => {
+    await postgresAgentStore.upsertAgentEvents([
+      agentRow('socrata', { provider: 'socrata', externalId: `${externalPrefix}socrata` }),
+    ])
+    const [row] = await sql<{ provider: string }[]>`
+      SELECT provider FROM events WHERE external_id = ${`${externalPrefix}socrata`}
+    `
+    expect(row.provider).toBe('socrata')
+  })
   it('updates the title on a second upsert with the same external id', async () => {
     await postgresAgentStore.upsertAgentEvents([agentRow('title')])
     await postgresAgentStore.upsertAgentEvents([agentRow('title', { title: 'Agent title changed' })])
