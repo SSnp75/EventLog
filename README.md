@@ -118,6 +118,8 @@ The route returns 204 on success, 401 for a wrong token, and 404 when `REVALIDAT
 
 ## Deployment
 
+The full deployment guide is in [docs/deployment.md](docs/deployment.md). Open items for this release are in [docs/open-items.md](docs/open-items.md).
+
 ```powershell
 copy .env.example .env
 # Edit .env: set APP_BASE_URL to the public URL and the locality values.
