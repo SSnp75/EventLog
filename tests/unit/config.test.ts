@@ -83,9 +83,41 @@ describe('parseConfig', () => {
     })
   })
 
+  it('accepts up to five iCal feed URLs', () => {
+    const urls = Array.from({ length: 5 }, (_, i) => `https://example.com/${i}.ics`).join(',')
+    expect(parseConfig({ ...validEnv, ICS_SOURCE_URLS: urls }).ICS_SOURCE_URLS).toHaveLength(5)
+  })
+  it('rejects six iCal feed URLs and names ICS_SOURCE_URLS', () => {
+    const urls = Array.from({ length: 6 }, (_, i) => `https://example.com/${i}.ics`).join(',')
+    expect(() => parseConfig({ ...validEnv, ICS_SOURCE_URLS: urls })).toThrow(
+      /ICS_SOURCE_URLS: must list at most 5 feeds/,
+    )
+  })
+  it('enables the Socrata datasets by default and lets SOCRATA_SOURCES_ENABLED turn them off', () => {
+    expect(parseConfig(validEnv).SOCRATA_SOURCES_ENABLED).toBe(true)
+    expect(parseConfig({ ...validEnv, SOCRATA_SOURCES_ENABLED: 'false' }).SOCRATA_SOURCES_ENABLED).toBe(false)
+    expect(() => parseConfig({ ...validEnv, SOCRATA_SOURCES_ENABLED: 'yes' })).toThrow(/SOCRATA_SOURCES_ENABLED/)
+  })
+  it('leaves the Seattle permit dataset off unless SOCRATA_SEATTLE_SOURCE_ENABLED is true', () => {
+    expect(parseConfig(validEnv).SOCRATA_SEATTLE_SOURCE_ENABLED).toBe(false)
+    expect(parseConfig({ ...validEnv, SOCRATA_SEATTLE_SOURCE_ENABLED: 'true' }).SOCRATA_SEATTLE_SOURCE_ENABLED).toBe(true)
+    expect(() => parseConfig({ ...validEnv, SOCRATA_SEATTLE_SOURCE_ENABLED: 'yes' })).toThrow(
+      /SOCRATA_SEATTLE_SOURCE_ENABLED/,
+    )
+  })
   it('rejects an unknown time zone', () => {
     expect(() =>
       parseConfig({ ...validEnv, EVENTLOG_LOCALITY_TIMEZONE: 'Mars/Olympus' }),
     ).toThrow(/EVENTLOG_LOCALITY_TIMEZONE: must be a valid IANA time zone/)
+  })
+  it('defaults the locality country code to US and the default place to san-francisco-ca', () => {
+    const config = parseConfig(validEnv)
+    expect(config.EVENTLOG_LOCALITY_COUNTRY_CODE).toBe('US')
+    expect(config.EVENTLOG_DEFAULT_PLACE).toBe('san-francisco-ca')
+  })
+  it('rejects a locality country code that is not two uppercase letters', () => {
+    expect(() => parseConfig({ ...validEnv, EVENTLOG_LOCALITY_COUNTRY_CODE: 'usa' })).toThrow(
+      /EVENTLOG_LOCALITY_COUNTRY_CODE: must be a two-letter country code/,
+    )
   })
 })

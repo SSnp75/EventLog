@@ -16,6 +16,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <Link href="/">EventLog</Link> <AuthNav />
         </header>
         {children}
+        <footer>
+          <Link href="/privacy">Privacy notice</Link>
+          {' | '}
+          <Link href="/cookies">Cookie notice</Link>
+        </footer>
       </body>
     </html>
   )

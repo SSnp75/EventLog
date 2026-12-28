@@ -1,7 +1,11 @@
 import type { Category } from '@/lib/categories'
-// One event as every source delivers it. `source` names the provider (ticketmaster or ics).
+import { haversineKm, type LatLng } from '@/lib/geo/distance'
+
+export { haversineKm, type LatLng } from '@/lib/geo/distance'
+
+// One event as every source delivers it. `source` names the provider (ics or socrata).
 export type NormalizedEvent = {
-  source: 'ticketmaster' | 'ics'
+  source: 'ics' | 'socrata'
   externalId: string
   title: string
   category: Category
@@ -9,34 +13,15 @@ export type NormalizedEvent = {
   endsAt: Date | null
   venueName: string | null
   address: string | null
+  city: string | null
+  region: string | null
+  countryCode: string | null
   latitude: number | null
   longitude: number | null
   sourceUrl: string | null
   imageUrl: string | null
-}
-export type LatLng = { lat: number; lng: number }
-const TICKETMASTER_SEGMENTS = new Map<string, Category>([
-  ['Music', 'music'],
-  ['Sports', 'sports'],
-  ['Arts & Theatre', 'arts'],
-  ['Film', 'arts'],
-  ['Miscellaneous', 'community'],
-  ['Family', 'family'],
-])
-// Ticketmaster segment name to our category. Unknown names become community.
-export function mapTicketmasterSegment(name: string | undefined): Category {
-  return TICKETMASTER_SEGMENTS.get(name ?? '') ?? 'community'
-}
-const EARTH_RADIUS_KM = 6371
-// Great-circle distance in kilometres between two points.
-export function haversineKm(a: LatLng, b: LatLng): number {
-  const toRadians = (degrees: number) => (degrees * Math.PI) / 180
-  const dLat = toRadians(b.lat - a.lat)
-  const dLng = toRadians(b.lng - a.lng)
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(dLng / 2) ** 2
-  return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h))
+  // Position-based score in (0, 1]. Null for sources that do not rank their events.
+  sourceScore: number | null
 }
 // An event with no coordinates is outside the radius.
 export function withinRadius(

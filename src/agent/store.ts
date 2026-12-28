@@ -1,8 +1,13 @@
 import { getSql } from '@/db/client'
 import type { Category } from '@/lib/categories'
+import type { Place } from '@/lib/places/place'
+import { listPlaces as loadPlaces } from '@/lib/places/store'
+import type { ExistingAgentEvent } from './dedupe'
+
 export type AgentEventRow = {
   // Stored as "<provider>:<id>", for example "ticketmaster:Z7r9jZ1A7abc". The upsert key is (source, external_id).
   externalId: string
+  provider: 'ticketmaster' | 'ics' | 'socrata'
   slug: string
   title: string
   category: Category
@@ -11,11 +16,16 @@ export type AgentEventRow = {
   venueName: string | null
   address: string | null
   city: string
+  region: string | null
+  countryCode: string | null
   latitude: number | null
   longitude: number | null
   sourceUrl: string | null
   imageUrl: string | null
+  sourceScore: number | null
+  alsoListedBy: string[]
 }
+
 export type SummaryCandidate = {
   id: string
   title: string
@@ -24,6 +34,7 @@ export type SummaryCandidate = {
   address: string | null
   category: Category
 }
+
 export type AgentRunRecord = {
   startedAt: Date
   finishedAt: Date
@@ -32,27 +43,36 @@ export type AgentRunRecord = {
   summariesWritten: number
   error: string | null
 }
+
 export interface AgentStore {
   upsertAgentEvents(rows: AgentEventRow[]): Promise<number>
   listEventsNeedingSummary(limit: number): Promise<SummaryCandidate[]>
   setSummary(id: string, summary: string, hash: string): Promise<void>
   recordRun(run: AgentRunRecord): Promise<void>
+  listPlaces(): Promise<Place[]>
+  // Agent rows in any status whose start falls in the window. Used to find duplicates before an insert.
+  listAgentEventsInWindow(from: Date, to: Date): Promise<ExistingAgentEvent[]>
+  addAlsoListedBy(id: string, provider: string): Promise<void>
 }
+
 export const postgresAgentStore: AgentStore = {
-  // One transaction for the batch. The update list leaves out status, summary, and summary_hash,
-  // so an admin's hide or remove survives every later run.
+  // One transaction for the batch. The update list leaves out status, summary, summary_hash, and
+  // also_listed_by, so an admin's hide or remove and the duplicate record survive every later run.
   upsertAgentEvents(rows) {
     return getSql().begin(async (tx) => {
       for (const row of rows) {
         await tx`
           INSERT INTO events (
             slug, title, category, starts_at, ends_at, venue_name, address, city,
-            latitude, longitude, source_url, image_url, source, external_id
+            latitude, longitude, source_url, image_url, source, external_id,
+            provider, region, country_code, source_score, also_listed_by
           )
           VALUES (
             ${row.slug}, ${row.title}, ${row.category}, ${row.startsAt}, ${row.endsAt},
             ${row.venueName}, ${row.address}, ${row.city}, ${row.latitude}, ${row.longitude},
-            ${row.sourceUrl}, ${row.imageUrl}, 'agent', ${row.externalId}
+            ${row.sourceUrl}, ${row.imageUrl}, 'agent', ${row.externalId},
+            ${row.provider}, ${row.region}, ${row.countryCode}, ${row.sourceScore},
+            ${row.alsoListedBy}::text[]
           )
           ON CONFLICT (source, external_id) WHERE external_id IS NOT NULL
           DO UPDATE SET
@@ -66,12 +86,61 @@ export const postgresAgentStore: AgentStore = {
             longitude = EXCLUDED.longitude,
             source_url = EXCLUDED.source_url,
             image_url = EXCLUDED.image_url,
+            provider = EXCLUDED.provider,
+            region = EXCLUDED.region,
+            country_code = EXCLUDED.country_code,
+            source_score = EXCLUDED.source_score,
             updated_at = now()
         `
       }
       return rows.length
     })
   },
+
+  async listPlaces() {
+    return loadPlaces()
+  },
+
+  async listAgentEventsInWindow(from, to) {
+    const rows = await getSql()<
+      {
+        id: string
+        external_id: string
+        title: string
+        starts_at: Date
+        venue_name: string | null
+        latitude: number | null
+        longitude: number | null
+        provider: 'ticketmaster' | 'ics' | 'socrata'
+      }[]
+    >`
+      SELECT id, external_id, title, starts_at, venue_name, latitude, longitude, provider
+      FROM events
+      WHERE source = 'agent'
+        AND provider IS NOT NULL
+        AND starts_at BETWEEN ${from} AND ${to}
+    `
+    return rows.map((row) => ({
+      id: row.id,
+      provider: row.provider,
+      // Drops the "<provider>:" prefix that the upsert adds.
+      externalId: row.external_id.slice(row.external_id.indexOf(':') + 1),
+      title: row.title,
+      startsAt: row.starts_at,
+      venueName: row.venue_name,
+      latitude: row.latitude,
+      longitude: row.longitude,
+    }))
+  },
+
+  async addAlsoListedBy(id, provider) {
+    await getSql()`
+      UPDATE events
+      SET also_listed_by = array_append(also_listed_by, ${provider}::text), updated_at = now()
+      WHERE id = ${id} AND NOT (${provider}::text = ANY(also_listed_by))
+    `
+  },
+
   // Published agent events starting from now whose summary is missing or was written from older
   // fields. The SQL hash must match summaryHash in summarize.ts: title|ISO start|venue|category.
   async listEventsNeedingSummary(limit) {
@@ -113,6 +182,7 @@ export const postgresAgentStore: AgentStore = {
       category: row.category,
     }))
   },
+
   async setSummary(id, summary, hash) {
     await getSql()`
       UPDATE events
@@ -120,6 +190,7 @@ export const postgresAgentStore: AgentStore = {
       WHERE id = ${id}
     `
   },
+
   async recordRun(run) {
     await getSql()`
       INSERT INTO agent_runs (started_at, finished_at, status, events_upserted, summaries_written, error)

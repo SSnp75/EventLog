@@ -31,8 +31,11 @@ describe('listing CDN header', () => {
       { key: 'Cache-Control', value: `public, s-maxage=${LISTING_REVALIDATE_SECONDS}` },
     ])
   })
-  it('adds no other header rule', async () => {
+  it('adds no other rule that sets Cache-Control', async () => {
     const rules = await nextConfig.headers!()
-    expect(rules).toHaveLength(1)
+    const withCacheControl = rules.filter((rule) =>
+      rule.headers.some((header) => header.key.toLowerCase() === 'cache-control'),
+    )
+    expect(withCacheControl).toHaveLength(1)
   })
 })

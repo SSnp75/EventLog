@@ -1,0 +1,19 @@
+[
+  {
+    "start_time": "2030-06-14T10:00:00.000",
+    "end_time": "2030-06-14T11:00:00.000",
+    "event_name": "fixture library story hour!",
+    "location_name": "Fixture Central Library",
+    "location": { "type": "Point", "coordinates": [-122.3321, 47.6062] },
+    "url": "https://example.org/fixture/dchs-story-hour",
+    "contact_email": "fixture@example.org",
+    "socialservices": true
+  },
+  {
+    "start_time": "2030-06-20T13:00:00.000",
+    "end_time": "2030-06-20T15:00:00.000",
+    "event_name": "Fixture Family Resource Fair",
+    "location_name": "Fixture Community Room",
+    "location": { "type": "Point", "coordinates": [-122.2015, 47.5480] }
+  }
+]

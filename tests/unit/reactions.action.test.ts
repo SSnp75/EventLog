@@ -5,6 +5,9 @@ import { updateTag } from 'next/cache'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { postgresReactionsStore } from '@/lib/reactions/store'
 vi.mock('next/cache', () => ({ updateTag: vi.fn() }))
+vi.mock('next/headers', () => ({
+  headers: vi.fn(async () => new Headers({ 'x-forwarded-for': '192.0.2.1' })),
+}))
 vi.mock('@/lib/auth/current-user', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/lib/reactions/store', () => ({
   postgresReactionsStore: { findPublishedEvent: vi.fn(), writeReaction: vi.fn() },

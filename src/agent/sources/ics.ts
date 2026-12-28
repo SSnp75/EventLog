@@ -43,10 +43,14 @@ function mapVEvent(event: VEvent, now: Date): NormalizedEvent | null {
     endsAt,
     venueName: location || null,
     address: null,
+    city: null,
+    region: null,
+    countryCode: null,
     latitude: null,
     longitude: null,
     sourceUrl: url || null,
     imageUrl: null,
+    sourceScore: null,
   }
 }
 // Fetches each feed and keeps the events it can map. A failing feed is counted and skipped.

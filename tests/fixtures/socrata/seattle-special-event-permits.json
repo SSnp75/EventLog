@@ -1,0 +1,21 @@
+[
+  {
+    "application_date": "2030-03-01T00:00:00.000",
+    "permit_status": "Complete",
+    "permit_type": "Street Use",
+    "name_of_event": "Fixture Street Fair",
+    "year_month_app": "F30JN001",
+    "event_start_date": "2030-06-22T00:00:00.000",
+    "event_end_date": "2030-06-22T00:00:00.000",
+    "event_location_neighborhood": "Queen Anne",
+    "council_district": "7",
+    "precinct": "West",
+    "organization": "Fixture Events LLC",
+    "attendance": "400"
+  },
+  {
+    "permit_status": "Complete",
+    "name_of_event": "Fixture Row Without A Start",
+    "year_month_app": "F30JN002"
+  }
+]

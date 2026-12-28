@@ -52,6 +52,12 @@ const envSchema = z
     EVENTLOG_LOCALITY_LAT: numberInRange(-90, 90),
     EVENTLOG_LOCALITY_LNG: numberInRange(-180, 180),
     EVENTLOG_RADIUS_KM: numberInRange(0.1, 1000),
+    EVENTLOG_LOCALITY_COUNTRY_CODE: z
+      .string()
+      .trim()
+      .regex(/^[A-Z]{2}$/, 'must be a two-letter country code')
+      .default('US'),
+    EVENTLOG_DEFAULT_PLACE: z.string().trim().min(1).default('san-francisco-ca'),
 
     ADMIN_EMAILS: commaList
       .transform((items) => items.map((item) => item.toLowerCase()))
@@ -61,8 +67,21 @@ const envSchema = z
     AGENT_MAX_SUMMARIES_PER_RUN: wholeNumber(0).default(50),
     REVALIDATE_SECRET: z.string().default(''),
 
-    TICKETMASTER_API_KEY: z.string().default(''),
-    ICS_SOURCE_URLS: commaList.pipe(z.array(z.url({ protocol: /^https?$/ }))),
+    ICS_SOURCE_URLS: commaList.pipe(
+      z.array(z.url({ protocol: /^https?$/ })).max(5, 'must list at most 5 feeds'),
+    ),
+    // The three built-in open-data datasets (see src/agent/sources/socrata.ts). Set to false to skip them.
+    SOCRATA_SOURCES_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    // Off unless true. The Seattle permit dataset (dm95-f8w5) has no confirmed portal terms yet.
+    SOCRATA_SEATTLE_SOURCE_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    SOCRATA_KING_COUNTY_APP_TOKEN: z.string().default(''),
+    SOCRATA_SEATTLE_APP_TOKEN: z.string().default(''),
     ANTHROPIC_API_KEY: z.string().default(''),
     SUMMARY_MODEL: z.string().default(''),
   })

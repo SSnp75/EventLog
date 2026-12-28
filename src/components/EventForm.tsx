@@ -1,14 +1,19 @@
 'use client'
 
 import { useActionState } from 'react'
-import { createEventAction, type EventFormState } from '@/app/actions/events'
+import type { EventFormState } from '@/app/actions/events'
 import { CATEGORIES } from '@/lib/categories'
 import { formatCategory } from '@/lib/events/format'
 
-const initialState: EventFormState = { error: null, values: {} }
+type Props = {
+  action: (prev: EventFormState, formData: FormData) => Promise<EventFormState>
+  initialValues?: Record<string, string>
+  submitLabel?: string
+}
 
-export function EventForm() {
-  const [state, formAction, pending] = useActionState(createEventAction, initialState)
+// Shared by logging and editing. Pass initialValues to prefill the fields.
+export function EventForm({ action, initialValues = {}, submitLabel = 'Publish event' }: Props) {
+  const [state, formAction, pending] = useActionState(action, { error: null, values: initialValues })
   const value = (name: string) => state.values[name] ?? ''
 
   return (
@@ -75,7 +80,7 @@ export function EventForm() {
       </p>
       {state.error && <p role="alert">{state.error}</p>}
       <button type="submit" disabled={pending}>
-        Publish event
+        {submitLabel}
       </button>
     </form>
   )

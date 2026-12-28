@@ -57,7 +57,9 @@ export function ReactionBar({ eventId, eventPath, initialCounts }: Props) {
         setMessage(
           result.error === 'not_found'
             ? 'This event is no longer available.'
-            : 'Could not save your reaction. Try again.',
+            : result.error === 'rate_limited'
+              ? 'You are reacting too quickly. Wait a minute and try again.'
+              : 'Could not save your reaction. Try again.',
         )
         return
       }
