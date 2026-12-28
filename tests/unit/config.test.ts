@@ -93,6 +93,11 @@ describe('parseConfig', () => {
       /ICS_SOURCE_URLS: must list at most 5 feeds/,
     )
   })
+  it('enables the Socrata datasets by default and lets SOCRATA_SOURCES_ENABLED turn them off', () => {
+    expect(parseConfig(validEnv).SOCRATA_SOURCES_ENABLED).toBe(true)
+    expect(parseConfig({ ...validEnv, SOCRATA_SOURCES_ENABLED: 'false' }).SOCRATA_SOURCES_ENABLED).toBe(false)
+    expect(() => parseConfig({ ...validEnv, SOCRATA_SOURCES_ENABLED: 'yes' })).toThrow(/SOCRATA_SOURCES_ENABLED/)
+  })
   it('rejects an unknown time zone', () => {
     expect(() =>
       parseConfig({ ...validEnv, EVENTLOG_LOCALITY_TIMEZONE: 'Mars/Olympus' }),
