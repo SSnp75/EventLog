@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getConfig } from '@/lib/config'
+import { KING_COUNTY_LEGEND } from '@/lib/events/attribution'
 import { formatCategory, formatEventRange } from '@/lib/events/format'
 import { getPublishedEventBySlug } from '@/lib/events/public'
 import { buildEventJsonLd, serializeJsonLd } from '@/lib/seo/event-jsonld'
@@ -64,6 +65,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         <p>{formatEventRange(event.startsAt, event.endsAt, timeZone)}</p>
         <p>{formatCategory(event.category)}</p>
         {event.summary && <p>{event.summary}</p>}
+        {event.kingCountyLegend && <p>{KING_COUNTY_LEGEND}</p>}
         {(event.venueName || event.address) && (
           <address>
             {event.venueName && <p>{event.venueName}</p>}

@@ -1,5 +1,6 @@
 import { getSql } from '@/db/client'
 import { getConfig } from '@/lib/config'
+import { needsKingCountyLegend } from '@/lib/events/attribution'
 import type { EventsStore } from './service'
 
 export type PublishedEvent = {
@@ -18,6 +19,7 @@ export type PublishedEvent = {
   imageUrl: string | null
   goingCount: number
   interestedCount: number
+  kingCountyLegend: boolean
 }
 
 // Only published events are visible. Hidden and removed events look like missing ones.
@@ -39,10 +41,11 @@ export async function findPublishedEventBySlug(slug: string): Promise<PublishedE
       image_url: string | null
       going_count: number
       interested_count: number
+      external_id: string | null
     }[]
   >`
     SELECT id, slug, title, description, summary, category, starts_at, ends_at, venue_name,
-      address, city, source_url, image_url, going_count, interested_count
+      address, city, source_url, image_url, going_count, interested_count, external_id
     FROM events
     WHERE slug = ${slug} AND status = 'published'
   `
@@ -65,6 +68,7 @@ export async function findPublishedEventBySlug(slug: string): Promise<PublishedE
     imageUrl: row.image_url,
     goingCount: row.going_count,
     interestedCount: row.interested_count,
+    kingCountyLegend: needsKingCountyLegend(row.external_id),
   }
 }
 

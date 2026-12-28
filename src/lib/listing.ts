@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache'
 import { getSql } from '@/db/client'
 import { EVENTS_LIST_TAG } from '@/lib/cache-tags'
+import { needsKingCountyLegend } from '@/lib/events/attribution'
 import { loadPlaceCandidates } from '@/lib/location/candidates'
 import { rankForPlace, type Scope } from '@/lib/location/scope'
 import { resolveDefaultPlace, type Place } from '@/lib/places/place'
@@ -24,6 +25,7 @@ export type ListingCard = {
   category: string
   goingCount: number
   interestedCount: number
+  kingCountyLegend: boolean
 }
 
 export type ListingPage = { events: ListingCard[]; hasNextPage: boolean }
@@ -49,9 +51,10 @@ export async function loadGeneralListing({ q, page }: ListingQuery): Promise<Lis
       category: string
       going_count: number
       interested_count: number
+      external_id: string | null
     }[]
   >`
-    SELECT id, slug, title, starts_at, ends_at, venue_name, category, going_count, interested_count
+    SELECT id, slug, title, starts_at, ends_at, venue_name, category, going_count, interested_count, external_id
     FROM events
     WHERE status = 'published' AND starts_at >= now() ${search}
     -- Same formula as popularity() in ranking.ts: going x2, interested x1, source score x5.
@@ -69,6 +72,7 @@ export async function loadGeneralListing({ q, page }: ListingQuery): Promise<Lis
     category: row.category,
     goingCount: row.going_count,
     interestedCount: row.interested_count,
+    kingCountyLegend: needsKingCountyLegend(row.external_id),
   }))
   return { events, hasNextPage }
 }
@@ -109,6 +113,7 @@ export async function loadPlaceListing(
     category: event.category,
     goingCount: event.goingCount,
     interestedCount: event.interestedCount,
+    kingCountyLegend: event.kingCountyLegend,
     scope: event.scope,
     summary: event.summary,
   }))
