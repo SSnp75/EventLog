@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  APP_BASE_URL: 'http://localhost:3000'
+  EVENTLOG_LOCALITY_NAME: 'San Francisco, CA'
+  EVENTLOG_LOCALITY_TIMEZONE: 'America/Los_Angeles'
+  EVENTLOG_LOCALITY_LAT: '37.7749'
+  EVENTLOG_LOCALITY_LNG: '-122.4194'
+  EVENTLOG_RADIUS_KM: '40'
+  ANTHROPIC_API_KEY: 'dummy'
+  SUMMARY_MODEL: 'dummy'
+  POSTGRES_PASSWORD: 'ci-placeholder-password'
+  DATABASE_URL: 'postgres://eventlog:ci-placeholder-password@localhost:5432/eventlog'
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: eventlog
+          POSTGRES_PASSWORD: 'ci-placeholder-password'
+          POSTGRES_DB: eventlog
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run db:migrate
+      - run: npm run test:integration
+      - run: npm run build
