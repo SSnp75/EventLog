@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getConfig } from '@/lib/config'
+import { KING_COUNTY_LEGEND } from '@/lib/events/attribution'
 import { formatCategory, formatEventRange } from '@/lib/events/format'
 import { loadUserSignals } from '@/lib/feed'
 import { loadPlaceCandidates } from '@/lib/location/candidates'
@@ -69,6 +70,7 @@ export default async function ForYouPage() {
                   )}
                 </p>
                 {event.venueName && <p>{event.venueName}</p>}
+                {event.kingCountyLegend && <p>{KING_COUNTY_LEGEND}</p>}
                 <p>
                   {formatCategory(event.category)} · {event.goingCount} going · {event.interestedCount}{' '}
                   interested
