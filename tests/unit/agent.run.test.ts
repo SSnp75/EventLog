@@ -372,6 +372,7 @@ describe('runAgentCycle with the Socrata datasets', () => {
       now: NOW,
       llm: null,
       store,
+      socrataCrawlDelayMs: 0,
     })
     expect(result.status).toBe('ok')
     expect(runs[0]?.status).toBe('ok')
@@ -389,6 +390,7 @@ describe('runAgentCycle with the Socrata datasets', () => {
       now: NOW,
       llm: null,
       store,
+      socrataCrawlDelayMs: 0,
     })
     expect(result.status).toBe('ok')
     expect(runs[0]?.status).toBe('ok')
@@ -414,6 +416,7 @@ describe('runAgentCycle with the Socrata datasets', () => {
       now: NOW,
       llm: null,
       store,
+      socrataCrawlDelayMs: 0,
     })
     expect(result.status).toBe('partial')
     expect(runs[0]?.error).toBe('socrata(dm95-f8w5): HTTP 500')
@@ -435,9 +438,40 @@ describe('runAgentCycle with the Socrata datasets', () => {
       now: NOW,
       llm: null,
       store,
+      socrataCrawlDelayMs: 0,
     })
     expect(runs[0]?.error).toContain('socrata(ixih-h5vd)')
     expect(runs[0]?.error).not.toContain('kc-secret-token')
+  })
+  it('waits one second between Socrata dataset requests, as the robots.txt Crawl-delay asks', async () => {
+    vi.useFakeTimers()
+    try {
+      const serve = socrataFetch()
+      const resourceTimes: number[] = []
+      const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+        if (String(url).includes('/resource/')) {
+          resourceTimes.push(Date.now())
+        }
+        return serve(url)
+      })
+      const { store, upserted } = memoryStore()
+      const run = runAgentCycle({
+        config: configWith(seattleOn),
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        now: NOW,
+        llm: null,
+        store,
+      })
+      await vi.runAllTimersAsync()
+      const result = await run
+      expect(result.status).toBe('ok')
+      expect(upserted.length).toBe(4)
+      expect(resourceTimes).toHaveLength(3)
+      expect(resourceTimes[1]! - resourceTimes[0]!).toBeGreaterThanOrEqual(1000)
+      expect(resourceTimes[2]! - resourceTimes[1]!).toBeGreaterThanOrEqual(1000)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

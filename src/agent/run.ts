@@ -17,6 +17,9 @@ const SOCRATA_CITY = 'King County, WA'
 const SOCRATA_REGION = 'WA'
 const SOCRATA_COUNTRY_CODE = 'US'
 
+// Both Socrata portals set "Crawl-delay: 1" in robots.txt. Each Socrata request after the first waits this long.
+const SOCRATA_CRAWL_DELAY_MS = 1000
+
 export type AgentRunStatus = 'ok' | 'partial' | 'no_sources'
 
 export type AgentRunResult = {
@@ -34,6 +37,8 @@ export type RunAgentCycleOptions = {
   llm: SummaryClient | null
   // Defaults to the Postgres store. Tests pass an in-memory store.
   store?: AgentStore
+  // Pause between Socrata requests. Defaults to SOCRATA_CRAWL_DELAY_MS. Tests pass 0 except the crawl-delay test.
+  socrataCrawlDelayMs?: number
 }
 
 // Where an event is. Ticketmaster events fall back to the place their search ran for.
@@ -160,8 +165,12 @@ export async function runAgentCycle(options: RunAgentCycleOptions): Promise<Agen
     // The request window is padded by a day on each side. The exact window is applied after the rows are mapped.
     const fallback = { city: SOCRATA_CITY, region: SOCRATA_REGION, countryCode: SOCRATA_COUNTRY_CODE }
     const datasets = SOCRATA_DATASETS.filter((item) => item.optInSetting === null || config[item.optInSetting])
-    for (const dataset of datasets) {
+    const crawlDelayMs = options.socrataCrawlDelayMs ?? SOCRATA_CRAWL_DELAY_MS
+    for (const [index, dataset] of datasets.entries()) {
       try {
+        if (index > 0 && crawlDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, crawlDelayMs))
+        }
         const events = await fetchSocrataEvents({
           dataset,
           appToken: config[dataset.tokenSetting],
