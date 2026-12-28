@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache'
 import { getSql } from '@/db/client'
 import { EVENTS_LIST_TAG } from '@/lib/cache-tags'
+import { needsKingCountyLegend } from '@/lib/events/attribution'
 import { loadPlaceCandidates } from '@/lib/location/candidates'
 import { rankForPlace, type Scope } from '@/lib/location/scope'
 import { resolveDefaultPlace, type Place } from '@/lib/places/place'
@@ -24,6 +25,7 @@ export type ListingCard = {
   category: string
   goingCount: number
   interestedCount: number
+  kingCountyLegend: boolean
 }
 
 export type ListingPage = { events: ListingCard[]; hasNextPage: boolean }
@@ -49,12 +51,14 @@ export async function loadGeneralListing({ q, page }: ListingQuery): Promise<Lis
       category: string
       going_count: number
       interested_count: number
+      external_id: string | null
     }[]
   >`
-    SELECT id, slug, title, starts_at, ends_at, venue_name, category, going_count, interested_count
+    SELECT id, slug, title, starts_at, ends_at, venue_name, category, going_count, interested_count, external_id
     FROM events
     WHERE status = 'published' AND starts_at >= now() ${search}
-    ORDER BY (2 * going_count + interested_count) DESC, starts_at ASC, id ASC
+    -- Same formula as popularity() in ranking.ts: going x2, interested x1, source score x5.
+    ORDER BY (2 * going_count + interested_count + 5 * coalesce(source_score, 0)) DESC, starts_at ASC, id ASC
     LIMIT ${LISTING_PAGE_SIZE + 1} OFFSET ${offset}
   `
   const hasNextPage = rows.length > LISTING_PAGE_SIZE
@@ -68,6 +72,7 @@ export async function loadGeneralListing({ q, page }: ListingQuery): Promise<Lis
     category: row.category,
     goingCount: row.going_count,
     interestedCount: row.interested_count,
+    kingCountyLegend: needsKingCountyLegend(row.external_id),
   }))
   return { events, hasNextPage }
 }
@@ -81,7 +86,7 @@ export const getGeneralListing = unstable_cache(
 
 export const SCOPE_LABELS: Record<Scope, string> = { local: 'Local', regional: 'Regional', national: 'National' }
 
-export type PlaceListingCard = ListingCard & { scope: Scope }
+export type PlaceListingCard = ListingCard & { scope: Scope; summary: string | null }
 export type PlaceListingPage = { events: PlaceListingCard[]; hasNextPage: boolean }
 
 const ANONYMOUS_SIGNALS: UserSignals = { interests: [], reactions: [] }
@@ -108,7 +113,9 @@ export async function loadPlaceListing(
     category: event.category,
     goingCount: event.goingCount,
     interestedCount: event.interestedCount,
+    kingCountyLegend: event.kingCountyLegend,
     scope: event.scope,
+    summary: event.summary,
   }))
   return { events, hasNextPage: window.length > LISTING_PAGE_SIZE }
 }

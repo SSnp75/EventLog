@@ -6,11 +6,19 @@ import { REGIONAL_RADIUS_KM } from '@/lib/location/scope'
 import { DUPLICATE_WINDOW_MS, planIngest, type DedupeCandidate } from './dedupe'
 import { withinLookahead, withinRadius, type NormalizedEvent } from './normalize'
 import { fetchIcsEvents } from './sources/ics'
+import { fetchSocrataEvents, SOCRATA_DATASETS } from './sources/socrata'
 import { fetchTicketmasterEvents } from './sources/ticketmaster'
 import { postgresAgentStore, type AgentEventRow, type AgentStore } from './store'
 import { summaryHash, type SummaryClient } from './summarize'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
+// Locality of the Socrata datasets. All of them cover King County, Washington.
+const SOCRATA_CITY = 'King County, WA'
+const SOCRATA_REGION = 'WA'
+const SOCRATA_COUNTRY_CODE = 'US'
+
+// Both Socrata portals set "Crawl-delay: 1" in robots.txt. Each Socrata request after the first waits this long.
+const SOCRATA_CRAWL_DELAY_MS = 1000
 
 export type AgentRunStatus = 'ok' | 'partial' | 'no_sources'
 
@@ -29,6 +37,8 @@ export type RunAgentCycleOptions = {
   llm: SummaryClient | null
   // Defaults to the Postgres store. Tests pass an in-memory store.
   store?: AgentStore
+  // Pause between Socrata requests. Defaults to SOCRATA_CRAWL_DELAY_MS. Tests pass 0 except the crawl-delay test.
+  socrataCrawlDelayMs?: number
 }
 
 // Where an event is. Ticketmaster events fall back to the place their search ran for.
@@ -97,14 +107,20 @@ function toRow(candidate: Candidate, alsoListedBy: string[]): AgentEventRow {
 export async function runAgentCycle(options: RunAgentCycleOptions): Promise<AgentRunResult> {
   const { config, fetchImpl, now, llm } = options
   const store = options.store ?? postgresAgentStore
-  const secrets = [config.TICKETMASTER_API_KEY, config.ANTHROPIC_API_KEY]
+  const secrets = [
+    config.TICKETMASTER_API_KEY,
+    config.ANTHROPIC_API_KEY,
+    config.SOCRATA_KING_COUNTY_APP_TOKEN,
+    config.SOCRATA_SEATTLE_APP_TOKEN,
+  ]
   const useTicketmaster = config.TICKETMASTER_API_KEY !== ''
   const icsUrls = config.ICS_SOURCE_URLS
+  const useSocrata = config.SOCRATA_SOURCES_ENABLED
 
-  if (!useTicketmaster && icsUrls.length === 0) {
+  if (!useTicketmaster && icsUrls.length === 0 && !useSocrata) {
     const result: AgentRunResult = { status: 'no_sources', eventsUpserted: 0, summariesWritten: 0, error: null }
     await store.recordRun({ startedAt: now, finishedAt: new Date(), ...result })
-    console.log('No event sources configured. Set TICKETMASTER_API_KEY or ICS_SOURCE_URLS.')
+    console.log('No event sources configured. Set SOCRATA_SOURCES_ENABLED=true, TICKETMASTER_API_KEY, or ICS_SOURCE_URLS.')
     return result
   }
 
@@ -140,6 +156,35 @@ export async function runAgentCycle(options: RunAgentCycleOptions): Promise<Agen
         }
       } catch (error) {
         failures.push(`ticketmaster(${place.slug}): ${describeError(error, secrets)}`)
+      }
+    }
+  }
+
+  if (useSocrata) {
+    // The built-in open-data datasets. Each dataset fails on its own, and the other datasets still run.
+    // The request window is padded by a day on each side. The exact window is applied after the rows are mapped.
+    const fallback = { city: SOCRATA_CITY, region: SOCRATA_REGION, countryCode: SOCRATA_COUNTRY_CODE }
+    const datasets = SOCRATA_DATASETS.filter((item) => item.optInSetting === null || config[item.optInSetting])
+    const crawlDelayMs = options.socrataCrawlDelayMs ?? SOCRATA_CRAWL_DELAY_MS
+    for (const [index, dataset] of datasets.entries()) {
+      try {
+        if (index > 0 && crawlDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, crawlDelayMs))
+        }
+        const events = await fetchSocrataEvents({
+          dataset,
+          appToken: config[dataset.tokenSetting],
+          fetchImpl,
+          from: new Date(now.getTime() - MS_PER_DAY),
+          to: new Date(to.getTime() + MS_PER_DAY),
+        })
+        for (const event of events) {
+          if (withinLookahead(event.startsAt, now, config.AGENT_LOOKAHEAD_DAYS)) {
+            incoming.push(toCandidate(event, fallback))
+          }
+        }
+      } catch (error) {
+        failures.push(`socrata(${dataset.key}): ${describeError(error, secrets)}`)
       }
     }
   }

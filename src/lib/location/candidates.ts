@@ -1,4 +1,5 @@
 import { getSql } from '@/db/client'
+import { needsKingCountyLegend } from '@/lib/events/attribution'
 import type { Place } from '@/lib/places/place'
 import type { RankableEvent } from '@/lib/ranking/ranking'
 
@@ -8,6 +9,7 @@ export const PLACE_CANDIDATE_LIMIT = 2000
 export type PlaceCandidate = RankableEvent & {
   slug: string
   title: string
+  summary: string | null
   endsAt: Date | null
   venueName: string | null
   city: string
@@ -15,6 +17,7 @@ export type PlaceCandidate = RankableEvent & {
   latitude: number | null
   longitude: number | null
   sourceScore: number | null
+  kingCountyLegend: boolean
 }
 
 // Upcoming published events in the place's country that have coordinates or a city matching the place name.
@@ -31,6 +34,7 @@ export async function loadPlaceCandidates(place: Place, now: Date, q: string): P
       id: string
       slug: string
       title: string
+      summary: string | null
       category: string
       starts_at: Date
       ends_at: Date | null
@@ -42,10 +46,11 @@ export async function loadPlaceCandidates(place: Place, now: Date, q: string): P
       source_score: number | null
       going_count: number
       interested_count: number
+      external_id: string | null
     }[]
   >`
-    SELECT id, slug, title, category, starts_at, ends_at, venue_name, city, country_code,
-      latitude, longitude, source_score, going_count, interested_count
+    SELECT id, slug, title, summary, category, starts_at, ends_at, venue_name, city, country_code,
+      latitude, longitude, source_score, going_count, interested_count, external_id
     FROM events
     WHERE status = 'published'
       AND starts_at >= ${now}
@@ -59,6 +64,7 @@ export async function loadPlaceCandidates(place: Place, now: Date, q: string): P
     id: row.id,
     slug: row.slug,
     title: row.title,
+    summary: row.summary,
     category: row.category,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
@@ -70,5 +76,6 @@ export async function loadPlaceCandidates(place: Place, now: Date, q: string): P
     sourceScore: row.source_score,
     goingCount: row.going_count,
     interestedCount: row.interested_count,
+    kingCountyLegend: needsKingCountyLegend(row.external_id),
   }))
 }

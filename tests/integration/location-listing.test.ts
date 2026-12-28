@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { getSql } from '@/db/client'
 import { registerUser } from '@/lib/auth/accounts'
-import { postgresEventsStore } from '@/lib/events/store'
+import { findPublishedEventBySlug, postgresEventsStore } from '@/lib/events/store'
 import { loadUserSignals } from '@/lib/feed'
 import { loadPlaceCandidates } from '@/lib/location/candidates'
 import { rankForPlace } from '@/lib/location/scope'
@@ -34,6 +34,7 @@ type EventSeed = {
   countryCode?: string
   city?: string
   goingCount?: number
+  externalId?: string
 }
 
 // Inserts an agent-style event (external_id 'test:<runId>:<label>') and returns its id and slug.
@@ -48,7 +49,7 @@ async function insertEvent(seed: EventSeed): Promise<{ id: string; slug: string 
       ${slug}, ${`Location ${seed.label}`}, ${seed.category ?? 'music'},
       now() + make_interval(days => ${seed.daysAhead ?? 3}),
       ${seed.city ?? 'San Francisco, CA'}, ${seed.latitude}, ${seed.longitude},
-      ${seed.countryCode ?? 'US'}, 'agent', ${`test:${runId}:${seed.label}`}, 'published',
+      ${seed.countryCode ?? 'US'}, 'agent', ${seed.externalId ?? `test:${runId}:${seed.label}`}, 'published',
       ${seed.goingCount ?? 0}
     )
     RETURNING id
@@ -158,6 +159,32 @@ describe('place listing', () => {
     expect(slugs).not.toContain(dislike.slug)
     expect(slugs).toEqual([arts.slug, popularMusic.slug])
     expect(events.every((event) => event.scope === 'local')).toBe(true)
+  })
+  it('puts the stored summary on the listing card, and null when there is none', async () => {
+    const place = await findPlace('san-francisco-ca')
+    const summarised = await insertEvent({ label: 'summary-yes', latitude: 37.7, longitude: -122.4 })
+    await insertEvent({ label: 'summary-no', latitude: 37.7, longitude: -122.4 })
+    await sql`UPDATE events SET summary = ${'A relaxed evening of jazz by the bandshell.'} WHERE id = ${summarised.id}`
+    const events = await listAll(place, anonymous)
+    const bySlug = new Map(events.map((event) => [event.slug, event]))
+    expect(bySlug.get(summarised.slug)?.summary).toBe('A relaxed evening of jazz by the bandshell.')
+    expect(bySlug.get(`${slugPrefix}summary-no`)?.summary).toBeNull()
+  })
+  it('shows the King County legend on the card and the event page for a stored King County row only', async () => {
+    const place = await findPlace('san-francisco-ca')
+    const countyEvent = await insertEvent({
+      label: 'king-county',
+      latitude: 37.7,
+      longitude: -122.4,
+      externalId: `socrata:ixih-h5vd:legend-${runId}`,
+    })
+    const otherEvent = await insertEvent({ label: 'not-king-county', latitude: 37.7, longitude: -122.4 })
+    const events = await listAll(place, anonymous)
+    const bySlug = new Map(events.map((event) => [event.slug, event]))
+    expect(bySlug.get(countyEvent.slug)?.kingCountyLegend).toBe(true)
+    expect(bySlug.get(otherEvent.slug)?.kingCountyLegend).toBe(false)
+    expect((await findPublishedEventBySlug(countyEvent.slug))?.kingCountyLegend).toBe(true)
+    expect((await findPublishedEventBySlug(otherEvent.slug))?.kingCountyLegend).toBe(false)
   })
   it('shows a user-created event in its city when it has no coordinates', async () => {
     const place = await findPlace('san-francisco-ca')

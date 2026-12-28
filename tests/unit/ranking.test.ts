@@ -40,6 +40,11 @@ describe('popularity with a source score', () => {
     expect(popularity({ goingCount: 3, interestedCount: 4, sourceScore: null })).toBe(10)
   })
 
+  it('ties events with a null source score on reactions, then falls back to the earlier start', () => {
+    const later = { ...event('later', { goingCount: 1 }), sourceScore: null, startsAt: new Date(now.getTime() + 5 * day) }
+    const sooner = { ...event('sooner', { goingCount: 1 }), sourceScore: null, startsAt: new Date(now.getTime() + 1 * day) }
+    expect(rankGeneral([later, sooner], now).map((e) => e.id)).toEqual(['sooner', 'later'])
+  })
   it('ranks a higher source score above a lower one with no reactions', () => {
     const high = { ...event('high'), sourceScore: 0.9 }
     const low = { ...event('low'), sourceScore: 0.1 }

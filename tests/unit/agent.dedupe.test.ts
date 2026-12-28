@@ -42,6 +42,23 @@ describe('isDuplicate', () => {
     expect(isDuplicate(candidate(), later)).toBe(true)
   })
 
+  it('treats starts exactly 30 minutes apart as duplicates', () => {
+    const later = candidate({ provider: 'ics', startsAt: new Date(START.getTime() + 30 * MINUTE) })
+    expect(isDuplicate(candidate(), later)).toBe(true)
+  })
+  it('rejects starts 30 minutes and one millisecond apart', () => {
+    const later = candidate({ provider: 'ics', startsAt: new Date(START.getTime() + 30 * MINUTE + 1) })
+    expect(isDuplicate(candidate(), later)).toBe(false)
+  })
+  it('ignores case and punctuation in titles', () => {
+    const a = candidate({ provider: 'ics', title: 'jazz night at the park!', venueName: 'Golden Gate Park Bandshell' })
+    const b = candidate({ title: 'JAZZ NIGHT: AT THE PARK' })
+    expect(isDuplicate(a, b)).toBe(true)
+  })
+  it('rejects a pair with different titles', () => {
+    const other = candidate({ provider: 'ics', title: 'Jazz Night at the Park Encore' })
+    expect(isDuplicate(candidate(), other)).toBe(false)
+  })
   it('rejects a start 31 minutes apart', () => {
     const later = candidate({ startsAt: new Date(START.getTime() + 31 * MINUTE) })
     expect(isDuplicate(candidate(), later)).toBe(false)
@@ -117,6 +134,18 @@ describe('planIngest', () => {
     const second = candidate({ externalId: 'TM-4' })
     const plan = planIngest([first, second], [])
     expect(plan.inserts).toEqual([{ candidate: first, alsoListedBy: [] }])
+    expect(plan.alsoListedAdds).toEqual([])
+  })
+  it('keeps the first of two iCal copies of one event and inserts only that one', () => {
+    const feedA = candidate({ provider: 'ics', externalId: 'jazz-a', startsAt: START })
+    const feedB = candidate({
+      provider: 'ics',
+      externalId: 'jazz-b',
+      title: 'jazz night at the park!',
+      startsAt: new Date(START.getTime() + 5 * MINUTE),
+    })
+    const plan = planIngest([feedA, feedB], [])
+    expect(plan.inserts).toEqual([{ candidate: feedA, alsoListedBy: [] }])
     expect(plan.alsoListedAdds).toEqual([])
   })
 })

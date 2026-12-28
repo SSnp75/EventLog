@@ -68,7 +68,21 @@ const envSchema = z
     REVALIDATE_SECRET: z.string().default(''),
 
     TICKETMASTER_API_KEY: z.string().default(''),
-    ICS_SOURCE_URLS: commaList.pipe(z.array(z.url({ protocol: /^https?$/ }))),
+    ICS_SOURCE_URLS: commaList.pipe(
+      z.array(z.url({ protocol: /^https?$/ })).max(5, 'must list at most 5 feeds'),
+    ),
+    // The three built-in open-data datasets (see src/agent/sources/socrata.ts). Set to false to skip them.
+    SOCRATA_SOURCES_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    // Off unless true. The Seattle permit dataset (dm95-f8w5) has no confirmed portal terms yet.
+    SOCRATA_SEATTLE_SOURCE_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    SOCRATA_KING_COUNTY_APP_TOKEN: z.string().default(''),
+    SOCRATA_SEATTLE_APP_TOKEN: z.string().default(''),
     ANTHROPIC_API_KEY: z.string().default(''),
     SUMMARY_MODEL: z.string().default(''),
   })

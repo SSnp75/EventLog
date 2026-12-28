@@ -5,7 +5,7 @@ export const DUPLICATE_VENUE_KM = 0.3
 
 // One event from a source, before it is stored. `externalId` is the provider's own id, without the prefix.
 export type DedupeCandidate = {
-  provider: 'ticketmaster' | 'ics'
+  provider: 'ticketmaster' | 'ics' | 'socrata'
   externalId: string
   title: string
   startsAt: Date

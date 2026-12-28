@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { PlaceFinder } from '@/components/PlaceFinder'
 import { getConfig } from '@/lib/config'
+import { KING_COUNTY_LEGEND } from '@/lib/events/attribution'
 import { formatCategory, formatEventRange } from '@/lib/events/format'
 import { getPlaceListing, parseListingParams, SCOPE_LABELS } from '@/lib/listing'
 import { getPlaces } from '@/lib/places/cached'
@@ -75,8 +76,10 @@ export default async function HomePage({
                 <h2>
                   <Link href={`/events/${event.slug}`}>{event.title}</Link>
                 </h2>
+                {event.summary && <p>{event.summary}</p>}
                 <p>{formatEventRange(event.startsAt, event.endsAt, place.timeZone)}</p>
                 {event.venueName && <p>{event.venueName}</p>}
+                {event.kingCountyLegend && <p>{KING_COUNTY_LEGEND}</p>}
                 <p>
                   {formatCategory(event.category)} · {event.goingCount} going ·{' '}
                   {event.interestedCount} interested
