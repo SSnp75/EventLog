@@ -12,6 +12,7 @@ import { endCurrentSession, setSessionCookie } from '@/lib/auth/current-user'
 import { safeNextPath } from '@/lib/auth/safe-next'
 import { loginSchema, signupSchema } from '@/lib/auth/validation'
 import { getConfig } from '@/lib/config'
+import { checkRateLimits, loginRules, rateLimitStore, requestClientIp, signupRules } from '@/lib/ratelimit'
 
 export type AuthState = {
   error: string | null
@@ -20,6 +21,11 @@ export type AuthState = {
 
 const GENERIC_LOGIN_ERROR = 'Invalid email or password.'
 
+function tooManyAttempts(retryAfterSeconds: number): string {
+  const minutes = Math.ceil(retryAfterSeconds / 60)
+  return `Too many attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+}
+
 function field(formData: FormData, name: string): string {
   const value = formData.get(name)
   return typeof value === 'string' ? value : ''
@@ -27,6 +33,11 @@ function field(formData: FormData, name: string): string {
 
 export async function signupAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const values = { email: field(formData, 'email'), displayName: field(formData, 'displayName') }
+  // Checked before validation and before the password hash, so refused attempts cost little.
+  const limit = await checkRateLimits(rateLimitStore, signupRules(await requestClientIp()))
+  if (!limit.allowed) {
+    return { error: tooManyAttempts(limit.retryAfterSeconds), values }
+  }
   const parsed = signupSchema.safeParse({ ...values, password: field(formData, 'password') })
   if (!parsed.success) {
     return { error: parsed.error.issues[0].message, values }
@@ -49,6 +60,11 @@ export async function signupAction(_prev: AuthState, formData: FormData): Promis
 
 export async function loginAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const values = { email: field(formData, 'email') }
+  // Counted per IP and per email, before validation and before the password hash.
+  const limit = await checkRateLimits(rateLimitStore, loginRules(await requestClientIp(), values.email))
+  if (!limit.allowed) {
+    return { error: tooManyAttempts(limit.retryAfterSeconds), values }
+  }
   const parsed = loginSchema.safeParse({ email: values.email, password: field(formData, 'password') })
   if (!parsed.success) {
     return { error: GENERIC_LOGIN_ERROR, values }
