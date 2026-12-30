@@ -167,6 +167,10 @@ function permitEvent(dataset: SocrataDataset, raw: unknown): NormalizedEvent | n
 
 // The three datasets. Each is listed as public domain on its dataset page. The Seattle dataset runs only when
 // SOCRATA_SEATTLE_SOURCE_ENABLED is true.
+// Exact titles of test rows that the King County public events dataset publishes. These rows are dropped
+// before storage. Keep the list short and exact, so no real event is matched. See docs/open-items.md.
+const KING_COUNTY_TEST_TITLES: ReadonlySet<string> = new Set(['Hello World'])
+
 const KING_COUNTY_PUBLIC_EVENTS: SocrataDataset = {
   key: 'ixih-h5vd',
   label: 'King County public events',
@@ -175,7 +179,10 @@ const KING_COUNTY_PUBLIC_EVENTS: SocrataDataset = {
   tokenSetting: 'SOCRATA_KING_COUNTY_APP_TOKEN',
   optInSetting: null,
   startColumn: 'start_time',
-  toEvent: (raw) => kingCountyEvent(KING_COUNTY_PUBLIC_EVENTS, raw),
+  toEvent: (raw) => {
+    const event = kingCountyEvent(KING_COUNTY_PUBLIC_EVENTS, raw)
+    return event && !KING_COUNTY_TEST_TITLES.has(event.title) ? event : null
+  },
 }
 
 const KING_COUNTY_DCHS_CALENDAR: SocrataDataset = {
