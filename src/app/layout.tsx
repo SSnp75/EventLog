@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   applicationName: 'EventLog',
   appleWebApp: { capable: true, title: 'EventLog', statusBarStyle: 'default' },
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+  other: { 'apple-mobile-web-app-capable': 'yes' },
   title: { default: 'EventLog', template: '%s · EventLog' },
 }
 

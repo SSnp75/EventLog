@@ -7,6 +7,7 @@ describe('PWA metadata', () => {
     expect(metadata.description).toBeTruthy()
     expect(metadata.appleWebApp).toMatchObject({ capable: true, title: 'EventLog' })
     expect(metadata.icons).toMatchObject({ apple: '/icons/apple-touch-icon.png' })
+    expect(metadata.other).toMatchObject({ 'apple-mobile-web-app-capable': 'yes' })
   })
 
   it('keeps the existing viewport values and matches the manifest theme color', () => {
