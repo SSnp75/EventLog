@@ -68,7 +68,7 @@ export default async function HomePage({
           <Link href="/events/new">Log an event</Link>
         </p>
       ) : (
-        <ol>
+        <ol className="event-list">
           {events.map((event) => (
             <li key={event.id}>
               <article>
