@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1a5fb4"/>
+  <g id="mark">
+    <rect x="112" y="136" width="288" height="264" rx="32" fill="#ffffff"/>
+    <path d="M112 168a32 32 0 0 1 32-32h224a32 32 0 0 1 32 32v40H112z" fill="#1a5fb4"/>
+    <rect x="164" y="112" width="24" height="56" rx="12" fill="#ffffff"/>
+    <rect x="324" y="112" width="24" height="56" rx="12" fill="#ffffff"/>
+    <rect x="152" y="236" width="48" height="40" rx="8" fill="#1a5fb4"/>
+    <rect x="232" y="236" width="48" height="40" rx="8" fill="#1a5fb4"/>
+    <rect x="312" y="236" width="48" height="40" rx="8" fill="#1a5fb4"/>
+    <rect x="152" y="312" width="48" height="40" rx="8" fill="#1a5fb4"/>
+    <rect x="232" y="312" width="48" height="40" rx="8" fill="#1a5fb4"/>
+    <rect x="312" y="312" width="48" height="40" rx="8" fill="#1a5fb4"/>
+  </g>
+</svg>
