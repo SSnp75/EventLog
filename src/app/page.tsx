@@ -44,7 +44,7 @@ export default async function HomePage({
   return (
     <main>
       <h1>Upcoming events near {place.name}</h1>
-      <form action="/" method="get">
+      <form action="/" method="get" className="place-form">
         <label>
           Place{' '}
           <select name="place" defaultValue={place.slug}>
@@ -56,7 +56,7 @@ export default async function HomePage({
           </select>
         </label>{' '}
         <label>
-          Search <input name="q" type="search" maxLength={100} defaultValue={query.q} />
+          Search <input name="q" type="search" maxLength={100} defaultValue={query.q} enterKeyHint="search" />
         </label>{' '}
         <button type="submit">Show events</button>
       </form>
@@ -68,7 +68,7 @@ export default async function HomePage({
           <Link href="/events/new">Log an event</Link>
         </p>
       ) : (
-        <ol>
+        <ol className="event-list">
           {events.map((event) => (
             <li key={event.id}>
               <article>

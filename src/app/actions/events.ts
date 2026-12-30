@@ -11,10 +11,12 @@ import { EventNotFoundError } from '@/lib/events/errors'
 import { parseEventForm } from '@/lib/events/form'
 import { createEvent, removeOwnEvent, updateOwnEvent } from '@/lib/events/service'
 import { postgresEventsStore } from '@/lib/events/store'
+import { fieldErrorsFrom } from '@/lib/form-errors'
 
 export type EventFormState = {
   error: string | null
   values: Record<string, string>
+  fieldErrors?: Record<string, string>
 }
 
 const NOT_AVAILABLE = 'This event is not available.'
@@ -33,7 +35,11 @@ export async function createEventAction(_prev: EventFormState, formData: FormDat
   const config = getConfig()
   const { values, result } = parseEventForm(formData, config.EVENTLOG_LOCALITY_TIMEZONE)
   if (!result.success) {
-    return { error: result.error.issues[0]?.message ?? 'Check the form and try again.', values }
+    return {
+      error: result.error.issues[0]?.message ?? 'Check the form and try again.',
+      values,
+      fieldErrors: fieldErrorsFrom(result.error.issues),
+    }
   }
   const { slug } = await createEvent(
     actor,
@@ -62,7 +68,11 @@ export async function updateEventAction(
     return { error: NOT_AVAILABLE, values }
   }
   if (!result.success) {
-    return { error: result.error.issues[0]?.message ?? 'Check the form and try again.', values }
+    return {
+      error: result.error.issues[0]?.message ?? 'Check the form and try again.',
+      values,
+      fieldErrors: fieldErrorsFrom(result.error.issues),
+    }
   }
   let slug: string
   try {

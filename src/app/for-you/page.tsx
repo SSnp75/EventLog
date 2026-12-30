@@ -54,7 +54,7 @@ export default async function ForYouPage() {
           No upcoming events in the next 30 days yet. <Link href="/events/new">Log an event</Link>
         </p>
       ) : (
-        <ol>
+        <ol className="event-list">
           {events.map((event) => (
             <li key={event.id}>
               <article>

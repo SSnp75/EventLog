@@ -14,7 +14,8 @@
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "agent:run": "tsx --env-file-if-exists=.env scripts/run-agent.ts",
     "event:remove": "tsx --env-file-if-exists=.env scripts/remove-event.ts",
-    "admin:create": "tsx --env-file-if-exists=.env scripts/create-admin.ts"
+    "admin:create": "tsx --env-file-if-exists=.env scripts/create-admin.ts",
+    "check:browser": "tsx scripts/mobile-check.ts"
   },
   "dependencies": {
     "next": "^16.5.3",
@@ -28,8 +29,10 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.1",
     "eslint": "^10.17.0",
     "eslint-config-next": "^16.5.3",
+    "playwright-core": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
