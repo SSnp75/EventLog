@@ -12,11 +12,13 @@ import { endCurrentSession, setSessionCookie } from '@/lib/auth/current-user'
 import { safeNextPath } from '@/lib/auth/safe-next'
 import { loginSchema, signupSchema } from '@/lib/auth/validation'
 import { getConfig } from '@/lib/config'
+import { fieldErrorsFrom } from '@/lib/form-errors'
 import { checkRateLimits, loginRules, rateLimitStore, requestClientIp, signupRules } from '@/lib/ratelimit'
 
 export type AuthState = {
   error: string | null
   values: { email?: string; displayName?: string }
+  fieldErrors?: Record<string, string>
 }
 
 const GENERIC_LOGIN_ERROR = 'Invalid email or password.'
@@ -40,7 +42,7 @@ export async function signupAction(_prev: AuthState, formData: FormData): Promis
   }
   const parsed = signupSchema.safeParse({ ...values, password: field(formData, 'password') })
   if (!parsed.success) {
-    return { error: parsed.error.issues[0].message, values }
+    return { error: parsed.error.issues[0].message, fieldErrors: fieldErrorsFrom(parsed.error.issues), values }
   }
   let userId: string
   try {
