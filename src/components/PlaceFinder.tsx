@@ -37,7 +37,7 @@ export function PlaceFinder({ places }: { places: Place[] }) {
   }
 
   return (
-    <div>
+    <div className="place-finder">
       <button type="button" onClick={useMyLocation} disabled={pending}>
         Use my location
       </button>

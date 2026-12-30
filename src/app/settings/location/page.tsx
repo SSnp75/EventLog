@@ -23,7 +23,7 @@ export default async function LocationPage({
       <h1>Home place</h1>
       <p>Your home place sets the city for your personal feed on /for-you.</p>
       {saved === '1' && <p role="status">Saved.</p>}
-      <form action={setHomePlaceAction}>
+      <form action={setHomePlaceAction} className="place-form">
         <label>
           Home place{' '}
           <select name="place" defaultValue={home?.slug ?? ''}>
