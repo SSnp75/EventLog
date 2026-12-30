@@ -7,6 +7,7 @@ export default function GlobalErrorPage({ error, retry }: { error: unknown; retr
   return (
     <html lang="en">
       <body>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <ErrorPanel digest={digestOf(error)} retry={retry} />
       </body>
     </html>
