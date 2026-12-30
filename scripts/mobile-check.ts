@@ -39,6 +39,7 @@ const ROUTES: { path: string; role: Role }[] = [
   { path: '/signup', role: 'anonymous' },
   { path: '/privacy', role: 'anonymous' },
   { path: '/cookies', role: 'anonymous' },
+  { path: '/offline', role: 'anonymous' },
   { path: '/settings/interests', role: 'user' },
   { path: '/settings/location', role: 'user' },
   { path: '/admin/events', role: 'admin' },
@@ -429,8 +430,10 @@ function renderReport(args: {
   channel: string
   axeVersion: string
   adminEmail: string
+  pwaResults: PwaResult[]
 }): string {
   const failing = args.rows.filter((row) => row.gates.length > 0).length
+  const pwaFailing = args.pwaResults.filter((result) => !result.ok).length
   const lines: string[] = [
     '# Mobile check report',
     '',
@@ -440,7 +443,7 @@ function renderReport(args: {
     `- Browser: ${args.channel} channel, Chromium ${args.browserVersion}`,
     `- axe-core: ${args.axeVersion} (tags ${AXE_TAGS.join(', ')})`,
     `- Admin account: ${args.adminEmail}`,
-    `- Rows: ${args.rows.length}, failing: ${failing}`,
+    `- Rows: ${args.rows.length}, failing: ${failing}. PWA checks: ${args.pwaResults.length}, failing: ${pwaFailing}.`,
     '- Gates: overflow (document scrollWidth above the viewport width), console (any error or page error), viewport-meta (width=device-width missing), axe (critical or serious), touch (target under 44x44 or fine pointer, touch viewports 768 wide and under), http (status 400 or more).',
     '- Label targets: a label wrapping a checkbox or radio is measured by the label box.',
     '- Not tested: real devices (iPhone, iPad, Android phones and tablets), Firefox, Safari.',
@@ -467,7 +470,226 @@ function renderReport(args: {
       }
     }
   }
+  lines.push('', '## PWA checks', '', '| Check | Result | Detail |', '| --- | --- | --- |')
+  for (const result of args.pwaResults) {
+    lines.push(`| ${cell(result.name)} | ${result.ok ? 'PASS' : 'FAIL'} | ${cell(result.detail)} |`)
+  }
   return `${lines.join('\n')}\n`
+}
+
+type PwaResult = { name: string; ok: boolean; detail: string }
+
+async function runPwaCheck(name: string, check: () => Promise<string>): Promise<PwaResult> {
+  try {
+    return { name, ok: true, detail: await check() }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { name, ok: false, detail: redact(message).replace(/\s+/g, ' ').slice(0, 300) }
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return Promise.race([
+    promise,
+    sleep(ms).then(() => {
+      throw new Error(message)
+    }),
+  ])
+}
+
+// Installability and offline checks against the production build. Each result is reported separately.
+async function checkPwa(browser: Browser, baseUrl: string): Promise<PwaResult[]> {
+  const results: PwaResult[] = []
+
+  results.push(
+    await runPwaCheck('manifest', async () => {
+      const response = await fetch(`${baseUrl}/manifest.webmanifest`, { signal: AbortSignal.timeout(10_000) })
+      if (response.status !== 200) {
+        throw new Error(`status ${response.status}`)
+      }
+      const data = (await response.json()) as {
+        name?: string
+        start_url?: string
+        scope?: string
+        display?: string
+        icons?: { sizes?: string; purpose?: string }[]
+      }
+      const icons = data.icons ?? []
+      const hasIcon = (sizes: string, purpose: string) =>
+        icons.some((icon) => icon.sizes === sizes && icon.purpose === purpose)
+      const problems: string[] = []
+      if (data.name !== 'EventLog') problems.push('name is not EventLog')
+      if (data.start_url !== '/') problems.push('start_url is not /')
+      if (data.scope !== '/') problems.push('scope is not /')
+      if (data.display !== 'standalone') problems.push('display is not standalone')
+      if (!hasIcon('512x512', 'maskable')) problems.push('no 512x512 maskable icon')
+      if (!hasIcon('192x192', 'any')) problems.push('no 192x192 any icon')
+      if (!hasIcon('512x512', 'any')) problems.push('no 512x512 any icon')
+      if (problems.length > 0) {
+        throw new Error(problems.join('; '))
+      }
+      return 'name, start_url, scope, display, and icons (192, 512, maskable 512) match'
+    }),
+  )
+
+  results.push(
+    await runPwaCheck('head-tags', async () => {
+      const context = await browser.newContext()
+      try {
+        const page = await context.newPage()
+        await page.goto(`${baseUrl}/`, { waitUntil: 'load', timeout: 60_000 })
+        const required: [string, string][] = [
+          ['manifest link', 'link[rel="manifest"]'],
+          ['apple-mobile-web-app-capable yes', 'meta[name="apple-mobile-web-app-capable"][content="yes"]'],
+          ['apple-touch-icon link', 'link[rel="apple-touch-icon"]'],
+          ['theme-color meta', 'meta[name="theme-color"]'],
+        ]
+        const missing: string[] = []
+        for (const [label, selector] of required) {
+          if ((await page.locator(selector).count()) === 0) missing.push(label)
+        }
+        if (missing.length > 0) {
+          throw new Error(`missing: ${missing.join(', ')}`)
+        }
+        return 'manifest link, apple-mobile-web-app-capable, apple-touch-icon, and theme-color are present'
+      } finally {
+        await context.close()
+      }
+    }),
+  )
+
+  results.push(
+    await runPwaCheck('sw-script', async () => {
+      const response = await fetch(`${baseUrl}/sw.js`, { signal: AbortSignal.timeout(10_000) })
+      if (response.status !== 200) {
+        throw new Error(`status ${response.status}`)
+      }
+      const type = response.headers.get('content-type') ?? ''
+      if (!type.includes('javascript')) {
+        throw new Error(`content-type is ${type || 'missing'}`)
+      }
+      return `200 ${type}`
+    }),
+  )
+
+  // One context is shared by the registration and offline checks, so the offline check uses the registered worker.
+  const swContext = await browser.newContext()
+  swContext.setDefaultTimeout(30_000)
+  try {
+    results.push(
+      await runPwaCheck('registration', async () => {
+        const page = await swContext.newPage()
+        await page.goto(`${baseUrl}/`, { waitUntil: 'load', timeout: 60_000 })
+        await withTimeout(
+          page.evaluate(() => navigator.serviceWorker.ready.then(() => true)),
+          30_000,
+          'The service worker did not become ready within 30 seconds.',
+        )
+        await page.reload({ waitUntil: 'load', timeout: 60_000 })
+        const controlled = await page.evaluate(() => navigator.serviceWorker.controller !== null)
+        await page.close()
+        if (!controlled) {
+          throw new Error('The page is not controlled by a service worker after reload.')
+        }
+        return 'service worker is ready and controls the page after reload'
+      }),
+    )
+
+    results.push(
+      await runPwaCheck('offline', async () => {
+        const page = await swContext.newPage()
+        try {
+          await page.goto(`${baseUrl}/`, { waitUntil: 'load', timeout: 60_000 })
+          await swContext.setOffline(true)
+          const home = await page.goto(`${baseUrl}/`, { waitUntil: 'load', timeout: 60_000 })
+          if (home?.status() !== 200) {
+            throw new Error(`offline home status ${home?.status() ?? 'none'}`)
+          }
+          await page.getByRole('heading', { name: 'Upcoming events near' }).waitFor({ state: 'visible' })
+          await page.goto(`${baseUrl}/signup`, { waitUntil: 'load', timeout: 60_000 })
+          await page.getByRole('heading', { name: 'You are offline' }).waitFor({ state: 'visible' })
+          const retry = page.getByRole('link', { name: 'Try again' })
+          await retry.waitFor({ state: 'visible' })
+          const href = await retry.getAttribute('href')
+          if (href !== '/') {
+            throw new Error(`Try again href is ${href ?? 'missing'}`)
+          }
+          return 'cached home page opens offline; /signup shows the offline page with a Try again link to /'
+        } finally {
+          await swContext.setOffline(false)
+          await page.close()
+        }
+      }),
+    )
+  } finally {
+    await swContext.close()
+  }
+
+  results.push(
+    await runPwaCheck('install-button', async () => {
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      })
+      context.setDefaultTimeout(30_000)
+      try {
+        const page = await context.newPage()
+        await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle', timeout: 60_000 })
+        await page.evaluate(() => {
+          const w = window as unknown as { __promptCalled?: boolean }
+          const event = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+            prompt: () => Promise<void>
+            userChoice: Promise<{ outcome: string; platform: string }>
+          }
+          event.prompt = () => {
+            w.__promptCalled = true
+            return Promise.resolve()
+          }
+          event.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' })
+          window.dispatchEvent(event)
+        })
+        const button = page.getByRole('button', { name: 'Install app' })
+        await button.waitFor({ state: 'visible' })
+        await button.click()
+        const called = await page.evaluate(() => (window as unknown as { __promptCalled?: boolean }).__promptCalled === true)
+        await button.waitFor({ state: 'hidden' })
+        if (!called) {
+          throw new Error('Clicking Install app did not call the captured prompt.')
+        }
+        return 'Install app button shows when the prompt is held, calls prompt(), and hides'
+      } finally {
+        await context.close()
+      }
+    }),
+  )
+
+  results.push(
+    await runPwaCheck('ios-hint', async () => {
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+      })
+      context.setDefaultTimeout(30_000)
+      try {
+        const page = await context.newPage()
+        await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle', timeout: 60_000 })
+        const hint = page.getByText('Tap Share, then Add to Home Screen.')
+        await hint.waitFor({ state: 'visible' })
+        await page.getByRole('button', { name: 'Dismiss install hint' }).click()
+        await page.reload({ waitUntil: 'networkidle', timeout: 60_000 })
+        await hint.waitFor({ state: 'hidden' })
+        return 'iOS Safari hint shows, can be dismissed, and stays hidden after reload'
+      } finally {
+        await context.close()
+      }
+    }),
+  )
+
+  return results
 }
 
 async function main(): Promise<number> {
@@ -524,6 +746,11 @@ async function main(): Promise<number> {
       }
     }
 
+    const pwaResults = await checkPwa(browser, baseUrl)
+    for (const result of pwaResults) {
+      console.log(`PWA ${result.name}: ${result.ok ? 'PASS' : `FAIL (${result.detail})`}`)
+    }
+
     const report = renderReport({
       rows,
       generatedAt: new Date().toISOString(),
@@ -533,12 +760,14 @@ async function main(): Promise<number> {
       channel: options.channel,
       axeVersion,
       adminEmail,
+      pwaResults,
     })
     mkdirSync(path.dirname(options.report), { recursive: true })
     writeFileSync(options.report, report, 'utf8')
     const failing = rows.filter((row) => row.gates.length > 0).length
-    console.log(`Wrote ${rows.length} rows to ${options.report}. Failing rows: ${failing}.`)
-    return failing > 0 && !options.reportOnly ? 1 : 0
+    const pwaFailing = pwaResults.filter((result) => !result.ok).length
+    console.log(`Wrote ${rows.length} rows and ${pwaResults.length} PWA checks to ${options.report}. Failing rows: ${failing}. Failing PWA checks: ${pwaFailing}.`)
+    return failing + pwaFailing > 0 && !options.reportOnly ? 1 : 0
   } finally {
     await browser?.close()
     stopServer(server)

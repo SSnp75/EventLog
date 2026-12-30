@@ -256,6 +256,13 @@ open item in [open-items.md](open-items.md).
 
 `'unsafe-eval'` appears only in development. `upgrade-insecure-requests` appears only in production.
 
+## Progressive web app and HTTPS
+
+Installing EventLog as an app (the manifest, the service worker, and the Install app button) requires the site to be
+served over HTTPS. Browsers ignore the service worker over plain HTTP, so install and the offline page do not work there.
+Localhost is exempt for development. The TLS termination described in "Reverse proxy and TLS" satisfies this requirement.
+The app sets no `Cache-Control` header on `/sw.js`, so the reverse proxy must not add one to it either.
+
 ## Verifying the deployment
 
 ```sh
